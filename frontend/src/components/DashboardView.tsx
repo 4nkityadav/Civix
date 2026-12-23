@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchProtectedSummary } from '../services/authApi';
 import type { User } from '../types/auth';
+import { CivicPulseLogo } from './CivicPulseLogo';
 
 interface DashboardViewProps {
   user: User;
@@ -48,7 +49,7 @@ export function DashboardView({ user, onLogout }: DashboardViewProps) {
   return (
     <main className="dashboard-page">
       <header className="dashboard-nav">
-        <span className="brand-wordmark brand-wordmark--small">CivicPulse</span>
+        <CivicPulseLogo size="sm" />
         <div className="dashboard-nav__right">
           {user.avatarUrl ? (
             <img
