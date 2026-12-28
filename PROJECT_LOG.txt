@@ -872,4 +872,132 @@ Files modified:
 
 Note:
   - Ready to preview at http://localhost:5173; not yet committed/pushed to GitHub.
+
+--------------------------------------------------------------------------------
+ENTRY 25 | 2026-12-28 | Made Headers Non-Sticky
+--------------------------------------------------------------------------------
+Prompt focus:
+  Made the landing page header (.landing-header) and portal top bar
+  (.portal-topbar) non-sticky so they scroll naturally with the page.
+
+Files modified:
+  - frontend/src/styles.css
+      Removed position: sticky / top: 0 / z-index: 40 from .landing-header and
+      .portal-topbar; updated sticky .portal-sidebar to top: 0; height: 100svh
+      so there is no empty gap when the top bar scrolls off screen.
+
+Note:
+  - Local change ready to preview at http://localhost:5173.
+
+--------------------------------------------------------------------------------
+ENTRY 26 | 2026-12-28 | Realistic City Colossus 4-Frame Storyboard Images
+--------------------------------------------------------------------------------
+Prompt focus:
+  Replaced the vector storyboard scenes with 4 cohesive 16:9 realistic-cinematic
+  images featuring an original towering stone-and-crimson colossus (inspired by
+  giant anime titans, without copying copyrighted character designs) on a
+  realistic modern Indian city avenue.
+
+Files added:
+  - frontend/src/assets/workflow/step-1-spot.jpg     (colossus inspecting pothole)
+  - frontend/src/assets/workflow/step-2-report.jpg   (colossus snapping mobile photo)
+  - frontend/src/assets/workflow/step-3-repair.jpg   (municipal road crew patching)
+  - frontend/src/assets/workflow/step-4-resolved.jpg (thumbs-up beside clear road)
+
+Files deleted:
+  - frontend/src/components/WorkflowScenes.tsx (replaced by real bundled images).
+
+Files modified:
+  - frontend/src/components/LandingPage.tsx
+      Imported and rendered all 4 storyboard images with descriptive alt text.
+  - frontend/src/styles.css
+      Set .workflow-photo-frame aspect-ratio to 16 / 9 and added .wf-scene-img
+      with object-fit: cover.
+
+Note:
+  - Ready to preview at http://localhost:5173; not yet committed/pushed to GitHub.
+
+--------------------------------------------------------------------------------
+ENTRY 27 | 2026-12-28 | General Storyboard Captions & Human-Sized Figure Scenes
+--------------------------------------------------------------------------------
+Prompt focus:
+  1. Changed the 4 storyboard captions from road-specific wording to general
+     civic problem wording:
+       01 Problem Spotted -> 02 Reported on Mobile -> 03 Team Fixes It -> 04 Issue Resolved
+  2. Regenerated frames 1, 2, and 4 with the original stone-and-crimson figure
+     scaled down to near-human height beside pedestrians and parked cars (kept
+     frame 3 road-repair crew scene unchanged).
+
+Files updated:
+  - frontend/src/assets/workflow/step-1-spot.jpg     (human-sized figure inspecting)
+  - frontend/src/assets/workflow/step-2-report.jpg   (human-sized figure using phone)
+  - frontend/src/assets/workflow/step-4-resolved.jpg (human-sized thumbs-up, clean street)
+  - frontend/src/components/LandingPage.tsx
+      Updated WORKFLOW_STEPS titles, image alt text, and list aria-label to
+      general civic wording.
+
+Note:
+  - Ready to preview at http://localhost:5173; not yet committed/pushed to GitHub.
+
+--------------------------------------------------------------------------------
+ENTRY 28 | 2026-12-28 | Heading Backgrounds & Continuous Vertical Flow Line
+--------------------------------------------------------------------------------
+Prompt focus:
+  1. Added proper framed background plates for landing page headings
+     (.landing-diagram-head, .landing-details-head, and each feature row's
+     .landing-feature-title with left navy accent bar and .landing-feature-label).
+  2. Removed horizontal divider lines (border-top) between the 5 feature rows in
+     "What You Can Do on CivicPulse".
+  3. Added a continuous vertical dashed connector line running from point 01 to
+     05 through circular numbered waypoint nodes centered between text and art
+     (collapses cleanly to left rail on mobile).
+
+Files modified:
+  - frontend/src/components/LandingPage.tsx
+      Added .landing-feature-node (01..05) marker element inside each row.
+  - frontend/src/styles.css
+      Styled heading background plates, removed horizontal row borders, added
+      .landing-feature-list::before spine line, .landing-feature-node circles,
+      3-column desktop grid, and left-rail mobile layout below 760px.
+
+Note:
+  - Ready to preview at http://localhost:5173; not yet committed/pushed to GitHub.
+
+--------------------------------------------------------------------------------
+ENTRY 29 | 2026-12-28 | Simplified Flat Heading Backgrounds
+--------------------------------------------------------------------------------
+Prompt focus:
+  Replaced the heavy bordered/shadowed heading card plates with simple, clean,
+  flat rounded tint highlights directly behind each heading text (zero outer
+  boxes, borders, or drop shadows).
+
+Files modified:
+  - frontend/src/styles.css
+      Removed card box/borders/shadows from .landing-diagram-head,
+      .landing-details-head, and left bar from .landing-feature-title; applied
+      simple flat rounded highlights (#FFFFFF on slate band, #E8F0F9 on white
+      band, #F1F5F9 on feature row titles).
+
+Note:
+  - Ready to preview at http://localhost:5173; not yet committed/pushed to GitHub.
+
+--------------------------------------------------------------------------------
+ENTRY 30 | 2026-12-28 | High-Contrast Editorial Heading Highlights
+--------------------------------------------------------------------------------
+Prompt focus:
+  Gave each landing heading tier a distinct, standout editorial highlight so
+  headings clearly pop against the page:
+    * Main h1 ("How CivicPulse Works for Citizens"): solid civic navy ribbon
+      (#1B4B82) with white text and crisp amber (#F59E0B) offset bottom bar.
+    * Section h2 ("What You Can Do on CivicPulse"): hand-marked warm amber
+      highlighter stroke (#FDE68A) sweeping behind the lower half of the text.
+    * Feature row h3 titles: crisp sky-blue underline marker (#CFE0F5).
+
+Files modified:
+  - frontend/src/styles.css
+      Updated .landing-diagram-title, .landing-section-title, and
+      .landing-feature-title backgrounds.
+
+Note:
+  - Ready to preview at http://localhost:5173; not yet committed/pushed to GitHub.
 ================================================================================

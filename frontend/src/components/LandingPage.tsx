@@ -1,3 +1,7 @@
+import step1SpotImg from '../assets/workflow/step-1-spot.jpg';
+import step2ReportImg from '../assets/workflow/step-2-report.jpg';
+import step3RepairImg from '../assets/workflow/step-3-repair.jpg';
+import step4ResolvedImg from '../assets/workflow/step-4-resolved.jpg';
 import {
   AuthorityDeskSvg,
   CitizenGroupSvg,
@@ -6,12 +10,6 @@ import {
   ReportsListSvg,
 } from './CivicIllustrations';
 import { CivicPulseLogo } from './CivicPulseLogo';
-import {
-  SceneRepairTeamSvg,
-  SceneReportMobileSvg,
-  SceneRoadClearSvg,
-  SceneSpotPotholeSvg,
-} from './WorkflowScenes';
 
 interface LandingPageProps {
   onGoToLogin: () => void;
@@ -20,23 +18,27 @@ interface LandingPageProps {
 const WORKFLOW_STEPS = [
   {
     num: '01',
-    title: 'Spot the Hole',
-    Scene: SceneSpotPotholeSvg,
+    title: 'Problem Spotted',
+    image: step1SpotImg,
+    alt: 'A local civic problem spotted on a realistic city street',
   },
   {
     num: '02',
-    title: 'Report on Mobile',
-    Scene: SceneReportMobileSvg,
+    title: 'Reported on Mobile',
+    image: step2ReportImg,
+    alt: 'Taking a photo of the problem with a mobile phone to report it',
   },
   {
     num: '03',
-    title: 'Team Repairs It',
-    Scene: SceneRepairTeamSvg,
+    title: 'Team Fixes It',
+    image: step3RepairImg,
+    alt: 'Two municipal workers repairing the reported issue on the city street',
   },
   {
     num: '04',
-    title: 'Road Is Clear',
-    Scene: SceneRoadClearSvg,
+    title: 'Issue Resolved',
+    image: step4ResolvedImg,
+    alt: 'Giving a thumbs-up beside the clean, resolved city street',
   },
 ];
 
@@ -104,15 +106,12 @@ const FEATURE_ROWS = [
 ];
 
 /**
- * Public landing page shown at "/" before the login portal.
- * Header (logo + aim quote + Login button) -> 1/3-height citizen workflow
- * diagram -> detailed alternating sections with friendly civic SVG spots ->
- * clean Footer placeholder (Contact Us, About Us).
+ * Full-screen public landing page shown at "/" before the login portal.
  */
 export function LandingPage({ onGoToLogin }: LandingPageProps) {
   return (
     <div className="landing-page">
-      {/* Header: logo left, bold aim quote centered, Login button right */}
+      {/* Header: logo left, bold uppercase motto centered, Login button right */}
       <header className="landing-header">
         <div className="landing-header__inner">
           <div className="landing-header__left">
@@ -142,7 +141,7 @@ export function LandingPage({ onGoToLogin }: LandingPageProps) {
       </header>
 
       <main className="landing-main">
-        {/* Band 1 (~1/3 desktop viewport height): Citizen working diagram */}
+        {/* Band 1: Visual 4-frame city workflow storyboard */}
         <section
           className="landing-diagram-band"
           aria-labelledby="how-it-works-heading"
@@ -160,47 +159,48 @@ export function LandingPage({ onGoToLogin }: LandingPageProps) {
             <div
               className="workflow-diagram"
               role="list"
-              aria-label="Visual story showing a citizen reporting a pothole until the road is clear"
+              aria-label="Visual story showing a problem spotted, reported by phone, fixed by a team, and resolved"
             >
-              {WORKFLOW_STEPS.map((step, index) => {
-                const Scene = step.Scene;
-                return (
-                  <div key={step.num} className="workflow-step-wrap" role="listitem">
-                    <figure className="workflow-photo-card">
-                      <div className="workflow-photo-frame">
-                        <Scene />
-                      </div>
-                      <figcaption className="workflow-photo-caption">
-                        <span className="workflow-card__num">{step.num}</span>
-                        <span className="workflow-card__title">{step.title}</span>
-                      </figcaption>
-                    </figure>
+              {WORKFLOW_STEPS.map((step, index) => (
+                <div key={step.num} className="workflow-step-wrap" role="listitem">
+                  <figure className="workflow-photo-card">
+                    <div className="workflow-photo-frame">
+                      <img
+                        src={step.image}
+                        alt={step.alt}
+                        className="wf-scene-img"
+                      />
+                    </div>
+                    <figcaption className="workflow-photo-caption">
+                      <span className="workflow-card__num">{step.num}</span>
+                      <span className="workflow-card__title">{step.title}</span>
+                    </figcaption>
+                  </figure>
 
-                    {index < WORKFLOW_STEPS.length - 1 && (
-                      <span className="workflow-arrow" aria-hidden="true">
-                        <svg width="24" height="20" viewBox="0 0 28 20" fill="none">
-                          <line
-                            x1="1"
-                            y1="10"
-                            x2="23"
-                            y2="10"
-                            stroke="#1B4B82"
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                          />
-                          <path
-                            d="M17 4L24.5 10L17 16"
-                            stroke="#1B4B82"
-                            strokeWidth="2.4"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
+                  {index < WORKFLOW_STEPS.length - 1 && (
+                    <span className="workflow-arrow" aria-hidden="true">
+                      <svg width="24" height="20" viewBox="0 0 28 20" fill="none">
+                        <line
+                          x1="1"
+                          y1="10"
+                          x2="23"
+                          y2="10"
+                          stroke="#1B4B82"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M17 4L24.5 10L17 16"
+                          stroke="#1B4B82"
+                          strokeWidth="2.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </span>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
         </section>
@@ -230,6 +230,10 @@ export function LandingPage({ onGoToLogin }: LandingPageProps) {
                     key={row.id}
                     className={`landing-feature-row${reversed ? ' is-reversed' : ''}`}
                   >
+                    <div className="landing-feature-node" aria-hidden="true">
+                      <span>{String(idx + 1).padStart(2, '0')}</span>
+                    </div>
+
                     <div className="landing-feature-content">
                       <span className="landing-feature-label">{row.label}</span>
                       <h3 className="landing-feature-title">{row.title}</h3>
@@ -251,7 +255,7 @@ export function LandingPage({ onGoToLogin }: LandingPageProps) {
               })}
             </div>
 
-            {/* Clean closing summary inviting visitors to Login */}
+            {/* Closing summary inviting visitors to Login */}
             <div className="landing-cta-strip">
               <div className="landing-cta-strip__copy">
                 <h2 className="landing-cta-strip__title">
