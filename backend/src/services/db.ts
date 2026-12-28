@@ -1,6 +1,6 @@
 import pg from 'pg';
 import { env } from '../config/env.js';
-import type { PublicUser } from '../types/session.js';
+import type { PublicUser, UserRole } from '../types/session.js';
 
 const { Pool } = pg;
 
@@ -144,4 +144,35 @@ export async function findUserById(userId: string): Promise<PublicUser | null> {
 
   const row = result.rows[0];
   return row ? mapUser(row) : null;
+}
+
+export interface RoleCounts {
+  citizen: number;
+  staff: number;
+  admin: number;
+  total: number;
+}
+
+/**
+ * Returns live account counts grouped by role for the Admin maintenance view.
+ */
+export async function getRoleCounts(): Promise<RoleCounts> {
+  if (!pool) {
+    throw new Error('Database is not configured.');
+  }
+
+  const result = await pool.query<{ role: UserRole; count: number }>(
+    `
+      SELECT role, COUNT(*)::int AS count
+      FROM users
+      GROUP BY role;
+    `,
+  );
+
+  const counts: RoleCounts = { citizen: 0, staff: 0, admin: 0, total: 0 };
+  for (const row of result.rows) {
+    counts[row.role] = row.count;
+    counts.total += row.count;
+  }
+  return counts;
 }

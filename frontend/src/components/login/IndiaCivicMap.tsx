@@ -238,18 +238,18 @@ export function IndiaCivicMap() {
               />
             </mask>
 
-            {/* Fine cartographic dot pattern shown where the map lights up */}
+            {/* Fine cartographic dot pattern shown where the map highlights */}
             <pattern
               id="cp-map-grid-dots"
               width="12"
               height="12"
               patternUnits="userSpaceOnUse"
             >
-              <circle cx="2" cy="2" r="1.1" fill="#EAB308" fillOpacity="0.45" />
+              <circle cx="2" cy="2" r="1.05" fill="#1B4B82" fillOpacity="0.28" />
             </pattern>
           </defs>
 
-          {/* 1. Base dark charcoal outline of India */}
+          {/* 1. Base light atlas outline of India */}
           <g className="india-map__base">
             {locations.map((loc) => (
               <path
@@ -280,14 +280,14 @@ export function IndiaCivicMap() {
             ))}
           </g>
 
-          {/* 3. Cursor-masked crisp illuminated India outline + dot texture */}
+          {/* 3. Cursor-masked civic-blue highlight outline + dot texture */}
           <g mask="url(#cp-map-light-mask)" pointerEvents="none">
             {locations.map((loc) => (
               <path
                 key={`lit-${loc.id}`}
                 d={loc.path}
                 fill="url(#cp-map-grid-dots)"
-                stroke="#F2C14E"
+                stroke="#1B4B82"
                 strokeWidth="1.45"
                 strokeLinejoin="round"
               />
@@ -301,7 +301,7 @@ export function IndiaCivicMap() {
             cy="162"
             r="46"
             fill="none"
-            stroke="#EAB308"
+            stroke="#1B4B82"
             strokeWidth="0.9"
             strokeDasharray="3 5"
             opacity="0"
@@ -319,16 +319,16 @@ export function IndiaCivicMap() {
                   cx={marker.x}
                   cy={marker.y}
                   r={marker.pilot ? 11 : 7}
-                  fill={marker.pilot ? '#FFF3C4' : '#EAB308'}
-                  opacity={marker.pilot ? 0.32 : 0}
+                  fill={marker.pilot ? '#D97706' : '#1B4B82'}
+                  opacity={marker.pilot ? 0.22 : 0}
                 />
                 <circle
                   cx={marker.x}
                   cy={marker.y}
-                  r={marker.pilot ? 4.2 : 2.8}
-                  fill={marker.pilot ? '#FFF8E1' : '#F2C14E'}
-                  stroke="#0E0D0C"
-                  strokeWidth="1.2"
+                  r={marker.pilot ? 4.3 : 2.9}
+                  fill={marker.pilot ? '#D97706' : '#1B4B82'}
+                  stroke="#FFFFFF"
+                  strokeWidth="1.4"
                 />
               </g>
             ))}

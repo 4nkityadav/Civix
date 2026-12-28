@@ -4,11 +4,19 @@ import session from 'express-session';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import {
+  errorHandler,
+  notFoundHandler,
+} from './middleware/errorHandler.js';
+import { createRateLimiter } from './middleware/rateLimit.js';
+import { requestContext } from './middleware/requestContext.js';
+import {
   requireAuth,
+  requireRole,
   type AuthenticatedRequest,
 } from './middleware/requireAuth.js';
 import { authRouter, SESSION_COOKIE_NAME } from './routes/auth.js';
-import { checkDatabaseConnection } from './services/db.js';
+import { citizenRouter } from './routes/citizen.routes.js';
+import { checkDatabaseConnection, getRoleCounts } from './services/db.js';
 
 const app = express();
 
@@ -16,6 +24,7 @@ if (env.isProduction) {
   app.set('trust proxy', 1);
 }
 
+app.use(requestContext);
 app.use(helmet());
 app.use(
   cors({
@@ -23,7 +32,13 @@ app.use(
     credentials: true,
   }),
 );
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
+
+// Global API rate limit (swappable for Redis store in multi-instance deployments).
+app.use(
+  '/api',
+  createRateLimiter({ windowMs: 60_000, max: 120, keyPrefix: 'global' }),
+);
 
 app.use(
   session({
@@ -58,18 +73,49 @@ app.get('/api/health', async (_req, res) => {
 
 app.use('/api/auth', authRouter);
 
-// Example protected route proving backend authorization works.
-app.get('/api/protected/summary', requireAuth, (req: AuthenticatedRequest, res) => {
-  res.json({
-    message: `Welcome back, ${req.user?.name ?? 'citizen'}.`,
-    role: req.user?.role,
-    lastLoginAt: req.user?.lastLoginAt,
-  });
-});
+// Citizen portal layered API (Router -> Middleware -> Controller -> Service -> Repository)
+app.use('/api/citizen', citizenRouter);
 
-app.use('/api', (_req, res) => {
-  res.status(404).json({ error: 'API route not found.' });
-});
+// Authority portal section (strictly role === 'staff')
+app.get(
+  '/api/authority/overview',
+  requireAuth,
+  requireRole('staff'),
+  (req: AuthenticatedRequest, res) => {
+    res.json({
+      section: 'authority',
+      message: `Authority portal access verified for ${req.user?.name}.`,
+      complaintsModuleReady: false,
+    });
+  },
+);
+
+// Admin maintenance section (strictly role === 'admin')
+app.get(
+  '/api/admin/overview',
+  requireAuth,
+  requireRole('admin'),
+  async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const [databaseConnected, userCounts] = await Promise.all([
+        checkDatabaseConnection(),
+        getRoleCounts(),
+      ]);
+      res.json({
+        section: 'admin',
+        message: `Admin maintenance access verified for ${req.user?.name}.`,
+        databaseConnected,
+        userCounts,
+        uptimeSeconds: Math.floor(process.uptime()),
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+app.use('/api', notFoundHandler);
+app.use(errorHandler);
 
 app.listen(env.port, () => {
   console.log(`[civicpulse-backend] Listening on http://localhost:${env.port}`);

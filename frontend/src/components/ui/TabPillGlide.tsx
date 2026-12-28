@@ -21,7 +21,6 @@ export function TabPillGlide({
   onChange,
   ariaLabel = 'Tabs',
 }: TabPillGlideProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [pill, setPill] = useState<{ left: number; width: number }>({
     left: 0,
@@ -29,13 +28,18 @@ export function TabPillGlide({
   });
 
   useLayoutEffect(() => {
-    const activeEl = tabRefs.current[activeId];
-    const containerEl = containerRef.current;
-    if (!activeEl || !containerEl) return;
-    setPill({
-      left: activeEl.offsetLeft - 4,
-      width: activeEl.offsetWidth,
-    });
+    const update = () => {
+      const activeEl = tabRefs.current[activeId];
+      if (!activeEl) return;
+      setPill({
+        left: activeEl.offsetLeft - 4,
+        width: activeEl.offsetWidth,
+      });
+    };
+
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
   }, [activeId, tabs]);
 
   const handleKeyDown = (
@@ -58,7 +62,6 @@ export function TabPillGlide({
 
   return (
     <div
-      ref={containerRef}
       className="cp-tabs"
       role="tablist"
       aria-label={ariaLabel}

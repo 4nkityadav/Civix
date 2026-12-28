@@ -9,14 +9,49 @@ import {
   createGoogleAuthRequest,
   verifyGoogleCallback,
 } from '../services/googleOidc.js';
+import type { SectionName, UserRole } from '../types/session.js';
 
 const router = Router();
 const OAUTH_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
 const SESSION_COOKIE_NAME = 'civicpulse.sid';
 
-function redirectWithError(res: Response, code: string): void {
+const VALID_ROLES = new Set<UserRole>(['citizen', 'staff', 'admin']);
+
+export function roleToSectionName(role: UserRole): SectionName {
+  if (role === 'admin') return 'admin';
+  if (role === 'staff') return 'authority';
+  return 'citizen';
+}
+
+export function sectionToPath(section: SectionName): string {
+  return `/${section}`;
+}
+
+function parseIntendedRole(raw: unknown): UserRole | null {
+  if (raw === undefined) return 'citizen';
+  if (typeof raw !== 'string') return null;
+  const normalized = raw.trim().toLowerCase();
+  // Accept friendly aliases matching portal labels.
+  if (normalized === 'user') return 'citizen';
+  if (normalized === 'officer' || normalized === 'authority') return 'staff';
+  if (VALID_ROLES.has(normalized as UserRole)) {
+    return normalized as UserRole;
+  }
+  return null;
+}
+
+function redirectWithError(
+  res: Response,
+  code: string,
+  extra?: Record<string, string>,
+): void {
   const target = new URL('/', env.frontendOrigin);
   target.searchParams.set('auth_error', code);
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      target.searchParams.set(k, v);
+    }
+  }
   res.redirect(target.toString());
 }
 
@@ -35,7 +70,8 @@ router.get('/config-check', (_req: Request, res: Response) => {
 
 /**
  * Starts the Google OAuth 2.0 Authorization Code flow with OIDC, PKCE,
- * state, and nonce.
+ * state, and nonce. Remembers which section (`?as=citizen|staff|admin`)
+ * the user selected so the callback verifies their database role matches.
  */
 router.get('/google', async (req: Request, res: Response) => {
   if (!env.googleConfigured) {
@@ -48,6 +84,12 @@ router.get('/google', async (req: Request, res: Response) => {
     return;
   }
 
+  const intendedRole = parseIntendedRole(req.query.as);
+  if (!intendedRole) {
+    redirectWithError(res, 'invalid_role');
+    return;
+  }
+
   try {
     const authReq = await createGoogleAuthRequest();
 
@@ -55,6 +97,7 @@ router.get('/google', async (req: Request, res: Response) => {
       state: authReq.state,
       nonce: authReq.nonce,
       codeVerifier: authReq.codeVerifier,
+      intendedRole,
       createdAt: Date.now(),
     };
 
@@ -74,7 +117,9 @@ router.get('/google', async (req: Request, res: Response) => {
 
 /**
  * Handles Google's OAuth redirect, verifies state/nonce/PKCE + ID token,
- * upserts the user by Google `sub`, and establishes a fresh session.
+ * upserts the user by Google `sub` (ALWAYS defaulting brand-new accounts
+ * to `citizen`), checks their database role matches the selected section,
+ * and establishes a fresh session.
  */
 router.get('/google/callback', async (req: Request, res: Response) => {
   const oauthError =
@@ -106,6 +151,9 @@ router.get('/google/callback', async (req: Request, res: Response) => {
       codeVerifier: saved.codeVerifier,
     });
 
+    // Security: NEVER pass saved.intendedRole into INSERT/UPDATE.
+    // New accounts are always created as 'citizen'. Elevated roles ('staff', 'admin')
+    // can only be granted by an administrator directly in PostgreSQL.
     const user = await upsertGoogleUser({
       googleId: identity.sub,
       email: identity.email,
@@ -113,6 +161,26 @@ router.get('/google/callback', async (req: Request, res: Response) => {
       avatarUrl: identity.picture,
       emailVerified: identity.emailVerified,
     });
+
+    if (user.role !== saved.intendedRole) {
+      const attemptedSection = roleToSectionName(saved.intendedRole);
+      const actualSection = roleToSectionName(user.role);
+      req.session.destroy(() => {
+        res.clearCookie(SESSION_COOKIE_NAME, {
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: env.isProduction,
+          path: '/',
+        });
+        redirectWithError(res, 'role_unauthorized', {
+          attempted: attemptedSection,
+          actual: actualSection,
+        });
+      });
+      return;
+    }
+
+    const section = roleToSectionName(user.role);
 
     // Regenerate session ID to prevent session fixation attacks.
     req.session.regenerate((regenErr) => {
@@ -123,13 +191,14 @@ router.get('/google/callback', async (req: Request, res: Response) => {
       }
 
       req.session.userId = user.id;
+      req.session.activeSection = section;
       req.session.save((saveErr) => {
         if (saveErr) {
           console.error('[auth] Session save failed:', saveErr.message);
           redirectWithError(res, 'session_error');
           return;
         }
-        res.redirect(`${env.frontendOrigin}/`);
+        res.redirect(`${env.frontendOrigin}${sectionToPath(section)}`);
       });
     });
   } catch (err) {
@@ -157,10 +226,14 @@ router.get('/google/callback', async (req: Request, res: Response) => {
 });
 
 /**
- * Protected route: returns the currently authenticated user's profile.
+ * Protected route: returns the currently authenticated user's profile and section.
  */
 router.get('/me', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  res.json({ user: req.user });
+  const user = req.user!;
+  res.json({
+    user,
+    section: roleToSectionName(user.role),
+  });
 });
 
 /**
