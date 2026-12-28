@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import {
   handleCreateComplaint,
+  handleGeocodeSearch,
   handleGetCategories,
   handleGetCitizenOverview,
   handleListComplaints,
   handleNearbyComplaints,
+  handleReverseGeocode,
+  handleSuggestCategory,
 } from '../controllers/citizen.controller.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
@@ -18,11 +21,20 @@ const citizenWriteLimiter = createRateLimiter({
   keyPrefix: 'citizen-write',
 });
 
+const geocodeLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 45,
+  keyPrefix: 'citizen-geo',
+});
+
 // Every route under /api/citizen requires an authenticated citizen session.
 router.use(requireAuth, requireRole('citizen'));
 
 router.get('/overview', asyncHandler(handleGetCitizenOverview));
 router.get('/categories', asyncHandler(handleGetCategories));
+router.post('/suggest-category', asyncHandler(handleSuggestCategory));
+router.get('/geocode/search', geocodeLimiter, asyncHandler(handleGeocodeSearch));
+router.get('/geocode/reverse', geocodeLimiter, asyncHandler(handleReverseGeocode));
 router.get('/complaints', asyncHandler(handleListComplaints));
 router.post(
   '/complaints',

@@ -1,5 +1,4 @@
 import step1SpotImg from '../assets/workflow/step-1-spot.jpg';
-import step2ReportImg from '../assets/workflow/step-2-report.jpg';
 import step3RepairImg from '../assets/workflow/step-3-repair.jpg';
 import step4ResolvedImg from '../assets/workflow/step-4-resolved.jpg';
 import {
@@ -10,35 +9,40 @@ import {
   ReportsListSvg,
 } from './CivicIllustrations';
 import { CivicPulseLogo } from './CivicPulseLogo';
+import { Step2ReportWatercolor } from './Step2ReportWatercolor';
 
 interface LandingPageProps {
   onGoToLogin: () => void;
 }
 
-const WORKFLOW_STEPS = [
+type WorkflowStep =
+  | { num: string; title: string; image: string; alt: string; Custom?: undefined }
+  | { num: string; title: string; image?: undefined; alt: string; Custom: () => JSX.Element };
+
+const WORKFLOW_STEPS: WorkflowStep[] = [
   {
     num: '01',
     title: 'Problem Spotted',
     image: step1SpotImg,
-    alt: 'A local civic problem spotted on a realistic city street',
+    alt: 'A friendly boy in a light blue shirt spotting a problem on a sunny neighborhood street',
   },
   {
     num: '02',
-    title: 'Reported on Mobile',
-    image: step2ReportImg,
-    alt: 'Taking a photo of the problem with a mobile phone to report it',
+    title: 'Photo & Upload',
+    Custom: Step2ReportWatercolor,
+    alt: 'The boy taking a photo of the problem on his phone and uploading it to CivicPulse',
   },
   {
     num: '03',
     title: 'Team Fixes It',
     image: step3RepairImg,
-    alt: 'Two municipal workers repairing the reported issue on the city street',
+    alt: 'Two municipal workers repairing the reported issue on the same sunny street',
   },
   {
     num: '04',
     title: 'Issue Resolved',
     image: step4ResolvedImg,
-    alt: 'Giving a thumbs-up beside the clean, resolved city street',
+    alt: 'The smiling boy walking along the clean, resolved neighborhood street',
   },
 ];
 
@@ -159,48 +163,55 @@ export function LandingPage({ onGoToLogin }: LandingPageProps) {
             <div
               className="workflow-diagram"
               role="list"
-              aria-label="Visual story showing a problem spotted, reported by phone, fixed by a team, and resolved"
+              aria-label="Visual story showing a problem spotted, photographed and uploaded, fixed by a team, and resolved"
             >
-              {WORKFLOW_STEPS.map((step, index) => (
-                <div key={step.num} className="workflow-step-wrap" role="listitem">
-                  <figure className="workflow-photo-card">
-                    <div className="workflow-photo-frame">
-                      <img
-                        src={step.image}
-                        alt={step.alt}
-                        className="wf-scene-img"
-                      />
-                    </div>
-                    <figcaption className="workflow-photo-caption">
-                      <span className="workflow-card__num">{step.num}</span>
-                      <span className="workflow-card__title">{step.title}</span>
-                    </figcaption>
-                  </figure>
+              {WORKFLOW_STEPS.map((step, index) => {
+                const CustomScene = step.Custom;
+                return (
+                  <div key={step.num} className="workflow-step-wrap" role="listitem">
+                    <figure className="workflow-photo-card">
+                      <div className="workflow-photo-frame">
+                        {CustomScene ? (
+                          <CustomScene />
+                        ) : (
+                          <img
+                            src={step.image}
+                            alt={step.alt}
+                            className="wf-scene-img"
+                          />
+                        )}
+                      </div>
+                      <figcaption className="workflow-photo-caption">
+                        <span className="workflow-card__num">{step.num}</span>
+                        <span className="workflow-card__title">{step.title}</span>
+                      </figcaption>
+                    </figure>
 
-                  {index < WORKFLOW_STEPS.length - 1 && (
-                    <span className="workflow-arrow" aria-hidden="true">
-                      <svg width="24" height="20" viewBox="0 0 28 20" fill="none">
-                        <line
-                          x1="1"
-                          y1="10"
-                          x2="23"
-                          y2="10"
-                          stroke="#1B4B82"
-                          strokeWidth="2.4"
-                          strokeLinecap="round"
-                        />
-                        <path
-                          d="M17 4L24.5 10L17 16"
-                          stroke="#1B4B82"
-                          strokeWidth="2.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </span>
-                  )}
-                </div>
-              ))}
+                    {index < WORKFLOW_STEPS.length - 1 && (
+                      <span className="workflow-arrow" aria-hidden="true">
+                        <svg width="24" height="20" viewBox="0 0 28 20" fill="none">
+                          <line
+                            x1="1"
+                            y1="10"
+                            x2="23"
+                            y2="10"
+                            stroke="#1B4B82"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d="M17 4L24.5 10L17 16"
+                            stroke="#1B4B82"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </section>

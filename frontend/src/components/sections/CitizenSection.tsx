@@ -5,12 +5,16 @@ import {
   fetchCitizenComplaints,
   fetchCitizenOverview,
   fetchNearbyComplaints,
+  searchAddressPlaces,
   submitCitizenComplaint,
+  suggestCitizenCategory,
 } from '../../services/authApi';
 import type {
+  CategorySuggestion,
   CitizenOverview,
   ComplaintCategory,
   ComplaintSummary,
+  GeocodePlace,
   NearbyComplaint,
   User,
 } from '../../types/auth';
@@ -21,8 +25,22 @@ import {
   ReportsListSvg,
   SummaryChartSvg,
 } from '../CivicIllustrations';
+import {
+  ComplaintLocationPicker,
+  type SelectedLocationValue,
+} from '../ComplaintLocationPicker';
 import { SearchExpand, ToggleSquash } from '../ui';
 import { SectionShell, type SidebarNavItem } from './SectionShell';
+
+const EMPTY_LOCATION: SelectedLocationValue = {
+  latitude: null,
+  longitude: null,
+  formattedAddress: '',
+  placeId: null,
+  source: 'map_pin',
+  accuracyMeters: null,
+  confirmed: false,
+};
 
 interface CitizenSectionProps {
   user: User;
@@ -130,6 +148,11 @@ export function CitizenSection({
   const [reportsError, setReportsError] = useState<string | null>(null);
 
   // Nearby Issues state
+  const [nearbyPlaceQuery, setNearbyPlaceQuery] = useState('');
+  const [nearbyPlaces, setNearbyPlaces] = useState<GeocodePlace[]>([]);
+  const [nearbyPlaceSearching, setNearbyPlaceSearching] = useState(false);
+  const [nearbyGeoLoading, setNearbyGeoLoading] = useState(false);
+  const [nearbyGeoMessage, setNearbyGeoMessage] = useState<string | null>(null);
   const [nearbyLat, setNearbyLat] = useState('');
   const [nearbyLng, setNearbyLng] = useState('');
   const [nearbyRadius, setNearbyRadius] = useState('2000');
@@ -145,16 +168,11 @@ export function CitizenSection({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
-  const [latitude, setLatitude] = useState('');
-  const [longitude, setLongitude] = useState('');
-  const [formattedAddress, setFormattedAddress] = useState('');
-  const [accuracyMeters, setAccuracyMeters] = useState<number | null>(null);
-  const [locationSource, setLocationSource] = useState<
-    'current_location' | 'search' | 'map_pin'
-  >('map_pin');
-  const [locationConfirmed, setLocationConfirmed] = useState(false);
-  const [geoLoading, setGeoLoading] = useState(false);
-  const [geoMessage, setGeoMessage] = useState<string | null>(null);
+  const [categoryManual, setCategoryManual] = useState(false);
+  const [categorySuggestion, setCategorySuggestion] =
+    useState<CategorySuggestion | null>(null);
+  const suggestSeqRef = useRef(0);
+  const [location, setLocation] = useState<SelectedLocationValue>(EMPTY_LOCATION);
   const [selectedPhotos, setSelectedPhotos] = useState<
     Array<{ id: string; file: File; previewUrl: string }>
   >([]);
@@ -228,48 +246,95 @@ export function CitizenSection({
     );
   }, [reports, searchQuery]);
 
-  const handleUseCurrentLocation = (target: 'report' | 'nearby') => {
-    if (!navigator.geolocation) {
-      setGeoMessage('Location access is not supported in this browser.');
+  // Debounced smart category suggestion as citizen types title/description
+  useEffect(() => {
+    if (activePage !== 'report') return;
+    const combinedLen = title.trim().length + description.trim().length;
+    if (combinedLen < 6) {
+      setCategorySuggestion(null);
       return;
     }
-    setGeoLoading(true);
-    setGeoMessage(null);
+
+    const reqId = ++suggestSeqRef.current;
+    const timer = window.setTimeout(() => {
+      suggestCitizenCategory({ title, description })
+        .then((suggestion) => {
+          if (suggestSeqRef.current !== reqId) return;
+          setCategorySuggestion(suggestion);
+          if (
+            !categoryManual &&
+            suggestion.category &&
+            suggestion.category !== 'other' &&
+            categories.some((c) => c.id === suggestion.category)
+          ) {
+            setCategory(suggestion.category);
+          }
+        })
+        .catch(() => {
+          if (suggestSeqRef.current === reqId) setCategorySuggestion(null);
+        });
+    }, 450);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [activePage, title, description, categoryManual, categories]);
+
+  const handleUseNearbyLocation = () => {
+    if (!navigator.geolocation) {
+      setNearbyGeoMessage('Location access is not supported in this browser.');
+      return;
+    }
+    setNearbyGeoLoading(true);
+    setNearbyGeoMessage(null);
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const lat = pos.coords.latitude.toFixed(6);
-        const lng = pos.coords.longitude.toFixed(6);
-        if (target === 'report') {
-          setLatitude(lat);
-          setLongitude(lng);
-          setAccuracyMeters(
-            Number.isFinite(pos.coords.accuracy)
-              ? Math.round(pos.coords.accuracy * 10) / 10
-              : null,
-          );
-          setLocationSource('current_location');
-          setLocationConfirmed(false);
-          setGeoMessage(
-            'Device coordinates captured. Please verify they match the exact issue location and confirm below.',
-          );
-        } else {
-          setNearbyLat(lat);
-          setNearbyLng(lng);
-          setGeoMessage(null);
-        }
-        setGeoLoading(false);
+        setNearbyLat(pos.coords.latitude.toFixed(6));
+        setNearbyLng(pos.coords.longitude.toFixed(6));
+        setNearbyGeoMessage(null);
+        setNearbyGeoLoading(false);
       },
       (err) => {
-        setGeoLoading(false);
-        setGeoMessage(
+        setNearbyGeoLoading(false);
+        setNearbyGeoMessage(
           err.code === err.PERMISSION_DENIED
-            ? 'Location permission was denied. You can enter coordinates manually instead.'
-            : 'Unable to fetch your current location. Enter coordinates manually instead.',
+            ? 'Location permission was denied. You can search a place name or enter coordinates instead.'
+            : 'Unable to fetch your current location. Try searching a place name instead.',
         );
       },
       { enableHighAccuracy: true, timeout: 10_000 },
     );
+  };
+
+  const handleNearbyPlaceLookup = async () => {
+    const q = nearbyPlaceQuery.trim();
+    if (q.length < 2) {
+      setNearbyGeoMessage('Type at least 2 characters of a street, area, or landmark.');
+      setNearbyPlaces([]);
+      return;
+    }
+    setNearbyPlaceSearching(true);
+    setNearbyGeoMessage(null);
+    try {
+      const places = await searchAddressPlaces(q);
+      setNearbyPlaces(places);
+      if (places.length === 0) {
+        setNearbyGeoMessage('No matching places found. Try a nearby area name.');
+      }
+    } catch {
+      setNearbyGeoMessage('Place search is unavailable right now. Enter coordinates instead.');
+    } finally {
+      setNearbyPlaceSearching(false);
+    }
+  };
+
+  const handleSelectNearbyPlace = (place: GeocodePlace) => {
+    setNearbyLat(place.latitude.toFixed(6));
+    setNearbyLng(place.longitude.toFixed(6));
+    setNearbyPlaceQuery(place.displayName);
+    setNearbyPlaces([]);
+    setNearbyGeoMessage(null);
   };
 
   // Keep ref in sync and clean up object URLs on unmount to prevent memory leaks.
@@ -336,27 +401,34 @@ export function CitizenSection({
   const handleResetForm = () => {
     setTitle('');
     setDescription('');
-    setLatitude('');
-    setLongitude('');
-    setFormattedAddress('');
-    setAccuracyMeters(null);
-    setLocationSource('map_pin');
-    setLocationConfirmed(false);
+    setCategory(categories[0]?.id ?? '');
+    setCategoryManual(false);
+    setCategorySuggestion(null);
+    setLocation(EMPTY_LOCATION);
     clearAllPhotos();
     setFieldErrors({});
     setFormError(null);
     setSubmitSuccess(null);
-    setGeoMessage(null);
   };
 
   const handleSubmitComplaint = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
 
-    setSubmitting(true);
-    setFormError(null);
     setFieldErrors({});
+    setFormError(null);
     setSubmitSuccess(null);
+
+    if (location.latitude === null || location.longitude === null) {
+      setFieldErrors({
+        'location.latitude':
+          'Click on the map, search an address, or use your location first.',
+      });
+      setFormError('Please mark where the problem is located on the map.');
+      return;
+    }
+
+    setSubmitting(true);
 
     try {
       const created = await submitCitizenComplaint({
@@ -364,13 +436,13 @@ export function CitizenSection({
         description,
         category,
         location: {
-          latitude: Number(latitude),
-          longitude: Number(longitude),
-          formattedAddress: formattedAddress.trim() || null,
-          placeId: null,
-          source: locationSource,
-          accuracyMeters,
-          confirmed: locationConfirmed,
+          latitude: location.latitude,
+          longitude: location.longitude,
+          formattedAddress: location.formattedAddress.trim() || null,
+          placeId: location.placeId,
+          source: location.source,
+          accuracyMeters: location.accuracyMeters,
+          confirmed: location.confirmed,
         },
       });
 
@@ -379,8 +451,9 @@ export function CitizenSection({
       );
       setTitle('');
       setDescription('');
-      setFormattedAddress('');
-      setLocationConfirmed(false);
+      setCategoryManual(false);
+      setCategorySuggestion(null);
+      setLocation(EMPTY_LOCATION);
       clearAllPhotos();
 
       fetchCitizenOverview()
@@ -780,7 +853,10 @@ export function CitizenSection({
                     id="cp-category"
                     className="form-input"
                     value={category}
-                    onChange={(e) => setCategory(e.target.value)}
+                    onChange={(e) => {
+                      setCategory(e.target.value);
+                      setCategoryManual(true);
+                    }}
                     required
                   >
                     {categories.map((cat) => (
@@ -789,6 +865,36 @@ export function CitizenSection({
                       </option>
                     ))}
                   </select>
+                  {categorySuggestion &&
+                    categorySuggestion.category !== 'other' &&
+                    categorySuggestion.category !== category && (
+                      <div className="category-suggestion" role="status">
+                        <span className="category-suggestion__text">
+                          Suggested: <strong>{categorySuggestion.label}</strong>
+                          {categorySuggestion.matchedTerms.length > 0
+                            ? ` (from "${categorySuggestion.matchedTerms.slice(0, 3).join('", "')}")`
+                            : ''}
+                        </span>
+                        <button
+                          type="button"
+                          className="category-suggestion__btn"
+                          onClick={() => {
+                            setCategory(categorySuggestion.category);
+                            setCategoryManual(false);
+                          }}
+                        >
+                          Use this
+                        </button>
+                      </div>
+                    )}
+                  {categorySuggestion &&
+                    categorySuggestion.category === category &&
+                    categorySuggestion.matchedTerms.length > 0 && (
+                      <span className="form-hint">
+                        Suggested from your words:{' '}
+                        {categorySuggestion.matchedTerms.slice(0, 3).join(', ')}
+                      </span>
+                    )}
                   {fieldErrors.category && (
                     <span className="form-error">{fieldErrors.category}</span>
                   )}
@@ -896,123 +1002,17 @@ export function CitizenSection({
                 <div>
                   <h2 className="form-section__title">Where Is the Problem?</h2>
                   <p className="form-section__sub">
-                    Enter the location of the problem itself (not necessarily
-                    your home address). An interactive map will be added here
-                    soon.
+                    Drop a pin on the map, search an address, or use your
+                    current location to mark the exact spot.
                   </p>
                 </div>
               </div>
 
-              <div className="location-toolbar">
-                <button
-                  type="button"
-                  className="btn-action btn-action--secondary"
-                  onClick={() => handleUseCurrentLocation('report')}
-                  disabled={geoLoading}
-                >
-                  {geoLoading
-                    ? 'Finding your location...'
-                    : 'Use my current location'}
-                </button>
-                <span className="location-meta-pill">
-                  Picked by:{' '}
-                  <strong>
-                    {locationSource === 'current_location'
-                      ? 'Your device'
-                      : locationSource === 'search'
-                        ? 'Search'
-                        : 'Manual entry'}
-                  </strong>
-                  {accuracyMeters !== null
-                    ? ` · within ${Math.round(accuracyMeters)} m`
-                    : ''}
-                </span>
-              </div>
-
-              {geoMessage && <p className="form-hint">{geoMessage}</p>}
-
-              <div className="form-grid-2">
-                <div className="form-row">
-                  <label className="form-label" htmlFor="cp-lat">
-                    Latitude (North–South) <span className="req-mark">*</span>
-                  </label>
-                  <input
-                    id="cp-lat"
-                    type="number"
-                    step="any"
-                    className="form-input"
-                    value={latitude}
-                    onChange={(e) => {
-                      setLatitude(e.target.value);
-                      setLocationSource('map_pin');
-                      setLocationConfirmed(false);
-                    }}
-                    placeholder="e.g., 30.900965"
-                    required
-                  />
-                  {fieldErrors['location.latitude'] && (
-                    <span className="form-error">
-                      {fieldErrors['location.latitude']}
-                    </span>
-                  )}
-                </div>
-
-                <div className="form-row">
-                  <label className="form-label" htmlFor="cp-lng">
-                    Longitude (East–West) <span className="req-mark">*</span>
-                  </label>
-                  <input
-                    id="cp-lng"
-                    type="number"
-                    step="any"
-                    className="form-input"
-                    value={longitude}
-                    onChange={(e) => {
-                      setLongitude(e.target.value);
-                      setLocationSource('map_pin');
-                      setLocationConfirmed(false);
-                    }}
-                    placeholder="e.g., 75.857277"
-                    required
-                  />
-                  {fieldErrors['location.longitude'] && (
-                    <span className="form-error">
-                      {fieldErrors['location.longitude']}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="form-row">
-                <label className="form-label" htmlFor="cp-address">
-                  Nearby Landmark or Street (Optional)
-                </label>
-                <input
-                  id="cp-address"
-                  type="text"
-                  className="form-input"
-                  value={formattedAddress}
-                  onChange={(e) => setFormattedAddress(e.target.value)}
-                  placeholder="e.g., Outside Main Market Gate, Model Town"
-                  maxLength={400}
-                />
-              </div>
-
-              <label className="confirm-box">
-                <input
-                  type="checkbox"
-                  checked={locationConfirmed}
-                  onChange={(e) => setLocationConfirmed(e.target.checked)}
-                />
-                <span>
-                  Yes, this is the exact place where the problem is located.
-                </span>
-              </label>
-              {fieldErrors['location.confirmed'] && (
-                <span className="form-error">
-                  {fieldErrors['location.confirmed']}
-                </span>
-              )}
+              <ComplaintLocationPicker
+                value={location}
+                onChange={setLocation}
+                fieldErrors={fieldErrors}
+              />
             </div>
 
             <div className="form-footer">
@@ -1141,6 +1141,53 @@ export function CitizenSection({
             <span className="formal-section__tag">Personal details stay private</span>
           </div>
 
+          <div className="nearby-place-search">
+            <div className="map-search-bar">
+              <input
+                type="search"
+                className="form-input"
+                placeholder="Search neighborhood, street, or landmark..."
+                value={nearbyPlaceQuery}
+                onChange={(e) => setNearbyPlaceQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleNearbyPlaceLookup();
+                  }
+                }}
+                aria-label="Search nearby neighborhood or landmark"
+              />
+              <button
+                type="button"
+                className="btn-action btn-action--secondary"
+                onClick={() => void handleNearbyPlaceLookup()}
+                disabled={nearbyPlaceSearching}
+              >
+                {nearbyPlaceSearching ? 'Finding...' : 'Find place'}
+              </button>
+            </div>
+
+            {nearbyPlaces.length > 0 && (
+              <ul className="map-search-results" aria-label="Matching places">
+                {nearbyPlaces.map((place, idx) => (
+                  <li key={`${place.placeId ?? idx}-${place.latitude}`}>
+                    <button
+                      type="button"
+                      className="map-search-result-btn"
+                      onClick={() => handleSelectNearbyPlace(place)}
+                    >
+                      <span className="map-search-result-name">
+                        {place.displayName}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {nearbyGeoMessage && <p className="form-hint">{nearbyGeoMessage}</p>}
+          </div>
+
           <form className="nearby-form" onSubmit={handleNearbySearch}>
             <input
               type="number"
@@ -1174,10 +1221,10 @@ export function CitizenSection({
             <button
               type="button"
               className="btn-action btn-action--secondary"
-              onClick={() => handleUseCurrentLocation('nearby')}
-              disabled={geoLoading}
+              onClick={handleUseNearbyLocation}
+              disabled={nearbyGeoLoading}
             >
-              Use location
+              {nearbyGeoLoading ? 'Locating...' : 'Use location'}
             </button>
             <button
               type="submit"

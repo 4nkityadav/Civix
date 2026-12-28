@@ -2,10 +2,12 @@ import type {
   AdminOverview,
   AuthConfigStatus,
   AuthorityOverview,
+  CategorySuggestion,
   CitizenOverview,
   ComplaintCategory,
   ComplaintSummary,
   CreateComplaintPayload,
+  GeocodePlace,
   ListComplaintsResponse,
   NearbyComplaint,
   SectionName,
@@ -220,6 +222,54 @@ export async function fetchNearbyComplaints(params: {
   return readJsonOrThrow<{ schemaReady: boolean; items: NearbyComplaint[] }>(
     response,
   );
+}
+
+export async function suggestCitizenCategory(params: {
+  title: string;
+  description: string;
+}): Promise<CategorySuggestion> {
+  const response = await fetch(`${API_BASE}/api/citizen/suggest-category`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(params),
+  });
+  const data = await readJsonOrThrow<{ suggestion: CategorySuggestion }>(
+    response,
+  );
+  return data.suggestion;
+}
+
+export async function searchAddressPlaces(
+  query: string,
+): Promise<GeocodePlace[]> {
+  const qs = new URLSearchParams({ q: query });
+  const response = await fetch(`${API_BASE}/api/citizen/geocode/search?${qs}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  });
+  const data = await readJsonOrThrow<{ places: GeocodePlace[] }>(response);
+  return data.places;
+}
+
+export async function reverseGeocodePoint(
+  lat: number,
+  lng: number,
+): Promise<{ formattedAddress: string | null; placeId: string | null }> {
+  const qs = new URLSearchParams({ lat: String(lat), lng: String(lng) });
+  const response = await fetch(`${API_BASE}/api/citizen/geocode/reverse?${qs}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  });
+  return readJsonOrThrow<{
+    formattedAddress: string | null;
+    placeId: string | null;
+  }>(response);
 }
 
 export function getAuthErrorMessage(

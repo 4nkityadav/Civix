@@ -50,6 +50,7 @@ export function SectionShell({
 }: SectionShellProps) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const itemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const [pill, setPill] = useState<{
@@ -96,6 +97,11 @@ export function SectionShell({
     return () => window.removeEventListener('resize', update);
   }, [navItems, activeNavId]);
 
+  // Reset main content scroll when switching portal views.
+  useLayoutEffect(() => {
+    mainRef.current?.scrollTo({ top: 0 });
+  }, [activeNavId, isProfileActive]);
+
   const handleLogoutClick = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -123,12 +129,16 @@ export function SectionShell({
 
   return (
     <div className="portal-shell">
-      {/* Full-width formal top header bar */}
+      {/* Full-width formal top bar matching the Home Page header */}
       <header className="portal-topbar">
         <div className="portal-topbar__left">
           <CivicPulseLogo size="sm" />
           <span className="section-role-tag">{roleTag}</span>
         </div>
+
+        <p className="portal-motto">
+          Report locally. Respond thoughtfully. Build better communities.
+        </p>
 
         <div className="portal-topbar__right">
           {!navItems &&
@@ -271,7 +281,7 @@ export function SectionShell({
           </aside>
         )}
 
-        <main className="portal-main">
+        <main ref={mainRef} className="portal-main">
           <section className="portal-heading-block">
             <h1 className="dashboard-title">{heading}</h1>
             <p className="dashboard-subtitle">{subtitle}</p>

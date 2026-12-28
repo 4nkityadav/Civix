@@ -225,3 +225,54 @@ export function validateNearbyQuery(
     limit: Math.max(1, Math.min(50, Math.floor(limitRaw))),
   };
 }
+
+export function validateSuggestCategoryBody(body: unknown): {
+  title: string;
+  description: string;
+} {
+  if (!body || typeof body !== 'object') {
+    throw new AppError(400, 'INVALID_BODY', 'Request body must be an object.');
+  }
+  const input = body as Record<string, unknown>;
+  const title = cleanText(input.title).slice(0, 200);
+  const description =
+    typeof input.description === 'string'
+      ? input.description.trim().slice(0, 2000)
+      : '';
+
+  if (title.length + description.length < 3) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Enter at least a few words to suggest a category.',
+    );
+  }
+  return { title, description };
+}
+
+export function validateGeocodeSearchQuery(query: Record<string, unknown>): string {
+  const q = cleanText(query.q);
+  if (q.length < 2 || q.length > 160) {
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Search query must be between 2 and 160 characters.',
+    );
+  }
+  return q;
+}
+
+export function validateReverseGeocodeQuery(query: Record<string, unknown>): {
+  latitude: number;
+  longitude: number;
+} {
+  const latitude = parseFiniteNumber(query.lat);
+  const longitude = parseFiniteNumber(query.lng);
+  if (latitude === null || latitude < -90 || latitude > 90) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Valid latitude is required.');
+  }
+  if (longitude === null || longitude < -180 || longitude > 180) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Valid longitude is required.');
+  }
+  return { latitude, longitude };
+}

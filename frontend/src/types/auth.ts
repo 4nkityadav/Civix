@@ -65,6 +65,21 @@ export interface ComplaintCategory {
   label: string;
 }
 
+export interface CategorySuggestion {
+  category: string;
+  label: string;
+  confidence: 'high' | 'medium' | 'low';
+  score: number;
+  matchedTerms: string[];
+}
+
+export interface GeocodePlace {
+  displayName: string;
+  latitude: number;
+  longitude: number;
+  placeId: string | null;
+}
+
 export interface ComplaintSummary {
   id: string;
   title: string;
