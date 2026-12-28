@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CivicPulseLogo } from './components/CivicPulseLogo';
 import { DashboardSkeleton } from './components/DashboardSkeleton';
+import { LandingPage } from './components/LandingPage';
 import { GoogleSignInButton } from './components/login/GoogleSignInButton';
 import { IndiaCivicMap } from './components/login/IndiaCivicMap';
 import { MagneticButton } from './components/login/MagneticButton';
@@ -45,6 +46,21 @@ function getInitialSectionFromPath(): SectionName {
   return 'citizen';
 }
 
+function isLoginPath(path: string): boolean {
+  const lower = path.replace(/\/+$/, '').toLowerCase();
+  return (
+    lower === '/login' ||
+    lower === '/citizen' ||
+    lower.startsWith('/citizen/') ||
+    lower === '/authority' ||
+    lower.startsWith('/authority/') ||
+    lower === '/officer' ||
+    lower.startsWith('/officer/') ||
+    lower === '/admin' ||
+    lower.startsWith('/admin/')
+  );
+}
+
 function isAllowedSubPath(path: string, section: SectionName): boolean {
   const lower = path.toLowerCase();
   return lower === `/${section}` || lower.startsWith(`/${section}/`);
@@ -77,7 +93,7 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  // Read any ?auth_error=... redirect param once on load and clear it cleanly.
+  // Read any ?auth_error=... redirect param once on load, open /login, and clear query.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const errorCode = params.get('auth_error');
@@ -98,10 +114,11 @@ export function App() {
       params.delete('attempted');
       params.delete('actual');
       const nextUrl =
-        window.location.pathname +
+        '/login' +
         (params.toString() ? `?${params.toString()}` : '') +
         window.location.hash;
       window.history.replaceState({}, '', nextUrl);
+      setCurrentPath('/login');
     }
   }, []);
 
@@ -114,7 +131,7 @@ export function App() {
     return () => window.removeEventListener('pageshow', handlePageShow);
   }, []);
 
-  // Allow sub-routes within the user's own portal; block cross-portal URLs.
+  // Support browser Back/Forward across landing (/), login (/login), and portal sub-routes.
   useEffect(() => {
     if (sessionState === 'loading') return;
 
@@ -138,7 +155,7 @@ export function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [sessionState, activeSection]);
 
-  // Check current session with skeleton handoff for signed-in users.
+  // Check current session on load.
   useEffect(() => {
     let active = true;
 
@@ -163,19 +180,19 @@ export function App() {
           }
         } else {
           setSessionState('unauthenticated');
-          if (window.location.pathname !== '/') {
-            window.history.replaceState({}, '', '/');
-            setCurrentPath('/');
+          const existing = window.location.pathname;
+          if (isLoginPath(existing) && existing !== '/login') {
+            window.history.replaceState({}, '', '/login');
+            setCurrentPath('/login');
+          } else {
+            setCurrentPath(existing);
           }
         }
       })
       .catch(() => {
         if (!active) return;
         setSessionState('unauthenticated');
-        if (window.location.pathname !== '/') {
-          window.history.replaceState({}, '', '/');
-          setCurrentPath('/');
-        }
+        setCurrentPath(window.location.pathname);
       });
 
     return () => {
@@ -241,14 +258,41 @@ export function App() {
     );
   }
 
+  // Show the public landing page on "/" (and any non-/login route) before login.
+  const onLoginRoute = currentPath.replace(/\/+$/, '').toLowerCase() === '/login';
+  if (!onLoginRoute && !authError) {
+    return (
+      <LandingPage
+        onGoToLogin={() => {
+          setAuthError(null);
+          navigate('/login');
+        }}
+      />
+    );
+  }
+
   return (
     <main className="split-login">
       <IndiaCivicMap />
 
       <section className="auth-panel" aria-label="Sign in to CivicPulse">
         <div className="auth-panel__inner">
-          <header className="auth-topbar">
+          <header className="auth-topbar auth-topbar--split">
             <CivicPulseLogo size="lg" />
+            <a
+              href="/"
+              className="btn-link"
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                  return;
+                }
+                e.preventDefault();
+                setAuthError(null);
+                navigate('/');
+              }}
+            >
+              ← Home
+            </a>
           </header>
 
           <div className="auth-overview">

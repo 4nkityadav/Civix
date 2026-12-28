@@ -762,4 +762,114 @@ Files modified:
 
 Note:
   - Ready to preview at http://localhost:5173; not yet committed/pushed to GitHub.
+
+--------------------------------------------------------------------------------
+ENTRY 21 | 2026-12-28 | Added Public Landing Page Before Login ("/" -> "/login")
+--------------------------------------------------------------------------------
+Prompt focus:
+  Built a public introductory landing page shown at "/" before the login portal:
+    1. Sticky header with website name (CivicPulseLogo), aim quote, and top-right
+       Login button navigating to /login.
+    2. Top band (~1/3 desktop viewport height) showing a 4-step citizen workflow
+       diagram (Spot a Problem -> Photo & Location -> Local Team Reviews ->
+       Fixed & Updated) connected by arrows.
+    3. Alternating detail sections explaining everything a citizen can do, paired
+       with friendly matching civic line-art SVG illustrations, plus a closing
+       "Go to Login" summary strip.
+    4. Footer labeled "Footer" with "About Us" and "Contact Us" placeholders
+       ready for routing later.
+
+Routing flow:
+  / (logged out) -> LandingPage -> Login button -> /login -> Google OAuth
+                 -> /citizen/overview (or /authority, /admin).
+
+Files created:
+  - frontend/src/components/LandingPage.tsx
+      Public landing page using plain everyday wording and existing civic SVGs.
+
+Files modified:
+  - frontend/src/App.tsx
+      Served LandingPage on "/" for logged-out visitors, moved split login screen
+      to "/login" (with "← Home" link), kept ?auth_error redirects opening /login,
+      and preserved Back/Forward History navigation.
+  - backend/src/routes/auth.ts
+      Updated redirectWithError() target from "/" to "/login" so cancelled or
+      failed OAuth attempts land directly back on the login card.
+  - frontend/src/styles.css
+      Added landing header, 1/3-height diagram band, workflow cards/arrows,
+      alternating feature rows, illustration frames, CTA strip, footer,
+      .auth-topbar--split, and responsive breakpoints.
+
+Note:
+  - Ready to preview at http://localhost:5173; not yet committed/pushed to GitHub.
+
+--------------------------------------------------------------------------------
+ENTRY 22 | 2026-12-28 | Full-Screen Landing Page & Centered Bold Header Quote
+--------------------------------------------------------------------------------
+Prompt focus:
+  Expanded the public landing page to full screen width (removed max-width cap)
+  and centered the main quote in bold heading typography inside the header bar
+  (3-column grid: logo left, bold quote center, Login button right).
+
+Files modified:
+  - frontend/src/components/LandingPage.tsx
+      Restructured header into left logo, centered quote, and right Login button.
+  - frontend/src/styles.css
+      Removed 1240px cap on .landing-container and .landing-header__inner; switched
+      header to grid-template-columns: 1fr auto 1fr; styled .landing-quote bold;
+      added clean mobile stacking below 980px.
+
+Note:
+  - Ready to preview at http://localhost:5173; not yet committed/pushed to GitHub.
+
+--------------------------------------------------------------------------------
+ENTRY 23 | 2026-12-28 | Button Shadows & 4-Frame Visual Workflow Storyboard
+--------------------------------------------------------------------------------
+Prompt focus:
+  1. Added resting/hover/active shadows to action buttons (.btn-action,
+     .btn-action--primary, .btn-action--secondary, .profile-nav-btn).
+  2. Replaced the text-box diagram on the landing page with a cohesive 4-frame
+     visual storyboard showing the exact same street transitioning:
+       01 Spot the Hole -> 02 Report on Mobile -> 03 Team Repairs It -> 04 Road Is Clear
+     (Used crisp vector scenes because the external image-generation server
+     returned HTTP 503 UNAVAILABLE capacity errors during this turn.)
+
+Files created:
+  - frontend/src/components/WorkflowScenes.tsx
+      SharedStreetBackdrop + SceneSpotPotholeSvg, SceneReportMobileSvg,
+      SceneRepairTeamSvg, and SceneRoadClearSvg (16:10 cohesive vector frames).
+
+Files modified:
+  - frontend/src/components/LandingPage.tsx
+      Swapped text workflow cards for <figure> storyboard cards with short
+      step captions and connecting arrows.
+  - frontend/src/styles.css
+      Added resting/hover/active shadows on buttons, plus .workflow-photo-card,
+      .workflow-photo-frame, .wf-scene-svg, and .workflow-photo-caption.
+
+Note:
+  - Ready to preview at http://localhost:5173; not yet committed/pushed to GitHub.
+
+--------------------------------------------------------------------------------
+ENTRY 24 | 2026-12-28 | Uppercase Motto, Centered Headings & Clear Hierarchy
+--------------------------------------------------------------------------------
+Prompt focus:
+  1. Changed the header motto to UPPERCASE without quotation marks:
+     REPORT LOCALLY. RESPOND THOUGHTFULLY. BUILD BETTER COMMUNITIES.
+  2. Centered both main landing section headings & subtitles (removed the right
+     spot SVG beside "How CivicPulse Works for Citizens" so it sits dead-center).
+  3. Made the main heading ("How CivicPulse Works for Citizens") clearly larger
+     than every other heading on the page.
+
+Files modified:
+  - frontend/src/components/LandingPage.tsx
+      Removed quote marks from header motto, removed unused SummaryChartSvg
+      beside the main heading, kept CivicPulseLogo unchanged.
+  - frontend/src/styles.css
+      Applied text-transform: uppercase + letter-spacing on .landing-quote;
+      centered .landing-diagram-head and .landing-details-head; scaled heading
+      hierarchy (main h1: clamp(2.15rem, 3.8vw, 3.05rem) > section h2 > row h3).
+
+Note:
+  - Ready to preview at http://localhost:5173; not yet committed/pushed to GitHub.
 ================================================================================

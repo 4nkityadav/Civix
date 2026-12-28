@@ -45,7 +45,7 @@ function redirectWithError(
   code: string,
   extra?: Record<string, string>,
 ): void {
-  const target = new URL('/', env.frontendOrigin);
+  const target = new URL('/login', env.frontendOrigin);
   target.searchParams.set('auth_error', code);
   if (extra) {
     for (const [k, v] of Object.entries(extra)) {
