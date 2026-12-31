@@ -338,6 +338,39 @@ export async function uploadAuthorityProofPhoto(
   return data.photo;
 }
 
+export async function downloadAuthorityWorkOrderPdf(
+  id: string,
+): Promise<void> {
+  const response = await fetch(
+    `${API_BASE}/api/authority/complaints/${encodeURIComponent(id)}/work-order.pdf`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/pdf' },
+    },
+  );
+
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => ({}))) as ApiErrorShape;
+    throw new ApiRequestError(
+      response.status,
+      payload.error?.code ?? 'DOWNLOAD_FAILED',
+      payload.error?.message ?? 'Could not download the complaint PDF copy.',
+    );
+  }
+
+  const blob = await response.blob();
+  const safeRef = id.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 24) || 'complaint';
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `betterblock-work-order-${safeRef}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 export async function fetchCitizenComplaintUpdates(id: string): Promise<{
   updates: Array<{
     id: string;

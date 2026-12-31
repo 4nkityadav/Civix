@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   assignAuthorityComplaint,
+  downloadAuthorityWorkOrderPdf,
   fetchAuthorityComplaintDetail,
   fetchAuthorityComplaints,
   fetchAuthorityInsights,
@@ -231,8 +232,27 @@ export function AuthoritySection({
   const [proofNote, setProofNote] = useState('');
   const proofInputRef = useRef<HTMLInputElement>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(
+    null,
+  );
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const handleDownloadPdf = async (id: string) => {
+    if (downloadingPdfId) return;
+    setDownloadingPdfId(id);
+    setActionError(null);
+    setQueueError(null);
+    try {
+      await downloadAuthorityWorkOrderPdf(id);
+    } catch (err) {
+      const msg = (err as Error).message;
+      if (activePage === 'detail') setActionError(msg);
+      else setQueueError(msg);
+    } finally {
+      setDownloadingPdfId(null);
+    }
+  };
 
   // Local preferences in Profile
   const [notifyNew, setNotifyNew] = useState(true);
@@ -990,13 +1010,26 @@ export function AuthoritySection({
                             )}
                           </td>
                           <td>
-                            <button
-                              type="button"
-                              className="btn-action btn-action--secondary btn-action--compact"
-                              onClick={() => openComplaint(item.id)}
-                            >
-                              Review
-                            </button>
+                            <div className="authority-row-actions">
+                              <button
+                                type="button"
+                                className="btn-action btn-action--secondary btn-action--compact"
+                                onClick={() => openComplaint(item.id)}
+                              >
+                                Review
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-action btn-action--secondary btn-action--compact"
+                                disabled={downloadingPdfId === item.id}
+                                onClick={() => void handleDownloadPdf(item.id)}
+                                title="Download printable PDF work order for field workers"
+                              >
+                                {downloadingPdfId === item.id
+                                  ? 'Preparing...'
+                                  : 'Download PDF'}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1199,6 +1232,19 @@ export function AuthoritySection({
             >
               ← Back to Incoming Complaints
             </button>
+
+            {detail && (
+              <button
+                type="button"
+                className="btn-action btn-action--primary btn-action--compact"
+                disabled={downloadingPdfId === detail.complaint.id}
+                onClick={() => void handleDownloadPdf(detail.complaint.id)}
+              >
+                {downloadingPdfId === detail.complaint.id
+                  ? 'Generating PDF...'
+                  : 'Download Soft Copy (PDF)'}
+              </button>
+            )}
           </div>
 
           {detailError && (

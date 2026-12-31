@@ -3294,7 +3294,19 @@ input:focus-visible {
 
 /* Complaint Detail Review Page */
 .authority-detail-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 4px;
+}
+
+.authority-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .authority-detail-grid {

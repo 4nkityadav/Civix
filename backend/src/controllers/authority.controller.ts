@@ -3,6 +3,7 @@ import type { AuthenticatedRequest } from '../middleware/requireAuth.js';
 import {
   assignOrTransferComplaint,
   changeComplaintStatus,
+  getAssignedDepartmentForOfficer,
   getAuthorityComplaintDetail,
   getAuthorityInsights,
   getAuthorityMapPins,
@@ -11,6 +12,8 @@ import {
   listAuthorityComplaints,
   uploadResolutionProofPhoto,
 } from '../services/authority.service.js';
+import { generateWorkOrderPdf } from '../services/workOrderPdf.service.js';
+import { findDepartmentById } from '../validators/authority.validator.js';
 import {
   validateAssignComplaintBody,
   validateAuthorityListQuery,
@@ -141,4 +144,41 @@ export async function handleUploadProofPhoto(
     ok: true,
     data: { photo },
   });
+}
+
+export async function handleDownloadWorkOrderPdf(
+  req: AuthenticatedRequest,
+  res: Response,
+): Promise<void> {
+  const id = validateComplaintIdParam(req.params.id);
+  const [detail, assignedDept] = await Promise.all([
+    getAuthorityComplaintDetail(req.user!.id, id),
+    getAssignedDepartmentForOfficer(req.user!.id),
+  ]);
+
+  const effectiveDept =
+    assignedDept ??
+    getDepartments().find((d) =>
+      d.categories.includes(detail.complaint.category),
+    ) ??
+    findDepartmentById('general_civic');
+
+  const pdfBuffer = await generateWorkOrderPdf({
+    complaint: detail.complaint,
+    department: effectiveDept,
+    updates: detail.updates,
+    photos: detail.photos,
+    advice: detail.advice,
+    officerName: req.user!.name,
+    officerEmail: req.user!.email,
+  });
+
+  const safeRef = id.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 24) || 'complaint';
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="betterblock-work-order-${safeRef}.pdf"`,
+  );
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(pdfBuffer);
 }

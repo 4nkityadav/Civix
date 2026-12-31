@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   handleAssignComplaint,
+  handleDownloadWorkOrderPdf,
   handleGetAuthorityComplaintDetail,
   handleGetAuthorityInsights,
   handleGetAuthorityMapPins,
@@ -31,6 +32,10 @@ router.get('/insights', asyncHandler(handleGetAuthorityInsights));
 router.get('/complaints', asyncHandler(handleListAuthorityComplaints));
 router.get('/complaints/map', asyncHandler(handleGetAuthorityMapPins));
 router.get('/complaints/:id', asyncHandler(handleGetAuthorityComplaintDetail));
+router.get(
+  '/complaints/:id/work-order.pdf',
+  asyncHandler(handleDownloadWorkOrderPdf),
+);
 router.patch(
   '/complaints/:id/status',
   authorityWriteLimiter,
