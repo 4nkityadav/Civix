@@ -18,7 +18,7 @@ import {
   sectionLabel,
   sectionToRole,
 } from './services/authApi';
-import type { SectionName, User } from './types/auth';
+import type { DepartmentInfo, SectionName, User } from './types/auth';
 
 type SessionState = 'loading' | 'authenticated' | 'unauthenticated';
 
@@ -66,9 +66,16 @@ function isAllowedSubPath(path: string, section: SectionName): boolean {
   return lower === `/${section}` || lower.startsWith(`/${section}/`);
 }
 
-function defaultPathForSection(section: SectionName): string {
+function defaultPathForSection(
+  section: SectionName,
+  department?: DepartmentInfo | null,
+): string {
   if (section === 'citizen') return '/citizen/overview';
-  if (section === 'authority') return '/authority/overview';
+  if (section === 'authority') {
+    return department
+      ? `/authority/${department.slug}/overview`
+      : '/authority/overview';
+  }
   return `/${section}`;
 }
 
@@ -76,6 +83,8 @@ export function App() {
   const [sessionState, setSessionState] = useState<SessionState>('loading');
   const [user, setUser] = useState<User | null>(null);
   const [activeSection, setActiveSection] = useState<SectionName | null>(null);
+  const [activeDepartment, setActiveDepartment] =
+    useState<DepartmentInfo | null>(null);
   const [currentPath, setCurrentPath] = useState<string>(
     () => window.location.pathname,
   );
@@ -143,7 +152,10 @@ export function App() {
         if (isAllowedSubPath(nextPath, activeSection)) {
           setCurrentPath(nextPath);
         } else {
-          const fallback = defaultPathForSection(activeSection);
+          const fallback = defaultPathForSection(
+            activeSection,
+            activeDepartment,
+          );
           window.history.replaceState({}, '', fallback);
           setCurrentPath(fallback);
         }
@@ -155,7 +167,7 @@ export function App() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [sessionState, activeSection]);
+  }, [sessionState, activeSection, activeDepartment]);
 
   // Check current session on load.
   useEffect(() => {
@@ -167,17 +179,31 @@ export function App() {
         if (session) {
           setUser(session.user);
           setActiveSection(session.section);
+          setActiveDepartment(session.department ?? null);
           setSessionState('authenticated');
 
           const existing = window.location.pathname;
+          const deptBase =
+            session.section === 'authority' && session.department
+              ? `/authority/${session.department.slug}`
+              : null;
+          const matchesOfficerDept =
+            !deptBase ||
+            existing.toLowerCase() === deptBase ||
+            existing.toLowerCase().startsWith(`${deptBase}/`);
+
           if (
             isAllowedSubPath(existing, session.section) &&
             !(session.section === 'citizen' && existing === '/citizen') &&
-            !(session.section === 'authority' && existing === '/authority')
+            !(session.section === 'authority' && existing === '/authority') &&
+            matchesOfficerDept
           ) {
             setCurrentPath(existing);
           } else {
-            const target = defaultPathForSection(session.section);
+            const target = defaultPathForSection(
+              session.section,
+              session.department ?? null,
+            );
             window.history.replaceState({}, '', target);
             setCurrentPath(target);
           }
@@ -235,6 +261,7 @@ export function App() {
     await logoutUser();
     setUser(null);
     setActiveSection(null);
+    setActiveDepartment(null);
     setSessionState('unauthenticated');
     setAuthError(null);
     navigate('/', true);
@@ -252,6 +279,7 @@ export function App() {
       return (
         <AuthoritySection
           user={user}
+          assignedDepartmentHint={activeDepartment}
           pathname={currentPath}
           onNavigate={(path) => navigate(path)}
           onLogout={handleLogout}

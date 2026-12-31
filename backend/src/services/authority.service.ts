@@ -56,6 +56,39 @@ export function getDepartments(): DepartmentDefinition[] {
   return AUTHORITY_DEPARTMENTS;
 }
 
+/**
+ * Looks up the assigned government department for an authenticated officer.
+ * Used during login redirect and /api/auth/me so each officer lands directly
+ * inside their own department section URL.
+ */
+export async function getAssignedDepartmentForOfficer(
+  userId: string,
+): Promise<DepartmentDefinition | null> {
+  const schema = await getSchemaStatus();
+  const boundDeptId = await findOfficerDepartmentId(
+    userId,
+    schema.officerProfilesReady,
+  );
+  return boundDeptId ? findDepartmentById(boundDeptId) : null;
+}
+
+function assertOfficerDepartmentAccess(
+  assignedDept: DepartmentDefinition | null,
+  requestedDepartmentId: string | null,
+): void {
+  if (
+    assignedDept &&
+    requestedDepartmentId &&
+    requestedDepartmentId !== assignedDept.id
+  ) {
+    throw new AppError(
+      403,
+      'DEPARTMENT_FORBIDDEN',
+      `You can only access records for ${assignedDept.name}.`,
+    );
+  }
+}
+
 export async function getAuthorityOverview(
   userId: string,
   requestedDepartmentId: string | null,
@@ -76,6 +109,7 @@ export async function getAuthorityOverview(
   const assignedDepartment = boundDeptId
     ? findDepartmentById(boundDeptId)
     : null;
+  assertOfficerDepartmentAccess(assignedDepartment, requestedDepartmentId);
   const activeDepartment =
     assignedDepartment ??
     (requestedDepartmentId ? findDepartmentById(requestedDepartmentId) : null);
@@ -147,6 +181,7 @@ export async function listAuthorityComplaints(
   const assignedDepartment = boundDeptId
     ? findDepartmentById(boundDeptId)
     : null;
+  assertOfficerDepartmentAccess(assignedDepartment, query.departmentId);
 
   if (!schema.complaintsReady) {
     return {
@@ -197,6 +232,7 @@ export async function getAuthorityMapPins(
   const assignedDepartment = boundDeptId
     ? findDepartmentById(boundDeptId)
     : null;
+  assertOfficerDepartmentAccess(assignedDepartment, requestedDepartmentId);
 
   if (!schema.complaintsReady) {
     return { schemaReady: false, assignedDepartment, pins: [] };

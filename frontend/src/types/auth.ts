@@ -17,6 +17,7 @@ export interface User {
 export interface SessionResponse {
   user: User;
   section: SectionName;
+  department?: DepartmentInfo | null;
 }
 
 export interface AuthConfigStatus {
@@ -40,6 +41,7 @@ export interface AdminOverview {
 
 export interface DepartmentInfo {
   id: string;
+  slug: string;
   name: string;
   shortName: string;
   authorityGroup: string;

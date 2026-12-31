@@ -11,6 +11,7 @@ export type ComplaintPriority = (typeof PRIORITIES)[number];
 
 export interface DepartmentDefinition {
   id: string;
+  slug: string;
   name: string;
   shortName: string;
   authorityGroup: string;
@@ -28,6 +29,7 @@ export interface DepartmentDefinition {
 export const AUTHORITY_DEPARTMENTS: DepartmentDefinition[] = [
   {
     id: 'municipal_roads',
+    slug: 'municipal-roads',
     name: 'Municipal Corporation — Roads & Footpaths',
     shortName: 'Roads & Footpaths',
     authorityGroup: 'Municipal Corporation',
@@ -39,6 +41,7 @@ export const AUTHORITY_DEPARTMENTS: DepartmentDefinition[] = [
   },
   {
     id: 'municipal_sanitation',
+    slug: 'municipal-sanitation',
     name: 'Municipal Corporation — Sanitation & Waste',
     shortName: 'Sanitation & Waste',
     authorityGroup: 'Municipal Corporation',
@@ -50,6 +53,7 @@ export const AUTHORITY_DEPARTMENTS: DepartmentDefinition[] = [
   },
   {
     id: 'electricity_dept',
+    slug: 'electricity',
     name: 'Electricity Department',
     shortName: 'Electricity Dept.',
     authorityGroup: 'Power & Lighting Authority',
@@ -61,6 +65,7 @@ export const AUTHORITY_DEPARTMENTS: DepartmentDefinition[] = [
   },
   {
     id: 'water_supply',
+    slug: 'water',
     name: 'Water Supply Department',
     shortName: 'Water Supply',
     authorityGroup: 'Water & Utilities Board',
@@ -72,6 +77,7 @@ export const AUTHORITY_DEPARTMENTS: DepartmentDefinition[] = [
   },
   {
     id: 'drainage_sewage',
+    slug: 'drainage',
     name: 'Drainage & Sewerage Board',
     shortName: 'Drainage & Sewage',
     authorityGroup: 'Water & Utilities Board',
@@ -83,6 +89,7 @@ export const AUTHORITY_DEPARTMENTS: DepartmentDefinition[] = [
   },
   {
     id: 'general_civic',
+    slug: 'general',
     name: 'General Civic Desk',
     shortName: 'General Desk',
     authorityGroup: 'Central Helpdesk',

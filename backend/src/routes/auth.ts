@@ -4,6 +4,7 @@ import {
   requireAuth,
   type AuthenticatedRequest,
 } from '../middleware/requireAuth.js';
+import { getAssignedDepartmentForOfficer } from '../services/authority.service.js';
 import { checkDatabaseConnection, upsertGoogleUser } from '../services/db.js';
 import {
   createGoogleAuthRequest,
@@ -187,6 +188,16 @@ router.get('/google/callback', async (req: Request, res: Response) => {
     }
 
     const section = roleToSectionName(user.role);
+    const assignedDept =
+      user.role === 'staff'
+        ? await getAssignedDepartmentForOfficer(user.id)
+        : null;
+    const redirectPath =
+      section === 'authority' && assignedDept
+        ? `/authority/${assignedDept.slug}/overview`
+        : section === 'citizen'
+          ? '/citizen/overview'
+          : sectionToPath(section);
 
     // Regenerate session ID to prevent session fixation attacks.
     req.session.regenerate((regenErr) => {
@@ -204,7 +215,7 @@ router.get('/google/callback', async (req: Request, res: Response) => {
           redirectWithError(res, 'session_error');
           return;
         }
-        res.redirect(`${env.frontendOrigin}${sectionToPath(section)}`);
+        res.redirect(`${env.frontendOrigin}${redirectPath}`);
       });
     });
   } catch (err) {
@@ -234,13 +245,23 @@ router.get('/google/callback', async (req: Request, res: Response) => {
 /**
  * Protected route: returns the currently authenticated user's profile and section.
  */
-router.get('/me', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  const user = req.user!;
-  res.json({
-    user,
-    section: roleToSectionName(user.role),
-  });
-});
+router.get(
+  '/me',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.user!;
+    const section = roleToSectionName(user.role);
+    const department =
+      user.role === 'staff'
+        ? await getAssignedDepartmentForOfficer(user.id).catch(() => null)
+        : null;
+    res.json({
+      user,
+      section,
+      department,
+    });
+  },
+);
 
 /**
  * Logs the user out, destroys the server session, and clears the cookie.

@@ -28,6 +28,7 @@ import { SectionShell, type SidebarNavItem } from './SectionShell';
 
 interface AuthoritySectionProps {
   user: User;
+  assignedDepartmentHint?: DepartmentInfo | null;
   pathname: string;
   onNavigate: (path: string) => void;
   onLogout: () => Promise<void>;
@@ -41,38 +42,44 @@ export type AuthorityPage =
   | 'detail'
   | 'profile';
 
-export const AUTHORITY_PATHS = {
-  overview: '/authority/overview',
-  queue: '/authority/overview/queue',
-  map: '/authority/overview/map',
-  departments: '/authority/overview/departments',
-  profile: '/authority/profile',
-};
+function buildAuthorityPaths(deptSlug: string | null) {
+  const base = deptSlug ? `/authority/${deptSlug}` : '/authority';
+  return {
+    base,
+    overview: `${base}/overview`,
+    queue: `${base}/overview/queue`,
+    map: `${base}/overview/map`,
+    departments: `${base}/overview/departments`,
+    profile: `${base}/profile`,
+  };
+}
 
-const SIDEBAR_NAV: SidebarNavItem[] = [
-  {
-    id: 'overview',
-    label: 'Overview',
-    path: AUTHORITY_PATHS.overview,
-    children: [
-      {
-        id: 'queue',
-        label: 'Incoming Complaints',
-        path: AUTHORITY_PATHS.queue,
-      },
-      {
-        id: 'map',
-        label: 'Map View',
-        path: AUTHORITY_PATHS.map,
-      },
-      {
-        id: 'departments',
-        label: 'Government Departments',
-        path: AUTHORITY_PATHS.departments,
-      },
-    ],
-  },
-];
+function buildSidebarNav(paths: ReturnType<typeof buildAuthorityPaths>): SidebarNavItem[] {
+  return [
+    {
+      id: 'overview',
+      label: 'Overview',
+      path: paths.overview,
+      children: [
+        {
+          id: 'queue',
+          label: 'Incoming Complaints',
+          path: paths.queue,
+        },
+        {
+          id: 'map',
+          label: 'Map View',
+          path: paths.map,
+        },
+        {
+          id: 'departments',
+          label: 'Government Departments',
+          path: paths.departments,
+        },
+      ],
+    },
+  ];
+}
 
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
@@ -113,42 +120,66 @@ function formatPriorityLabel(priority: string | null): string {
 }
 
 function resolveAuthorityRoute(pathname: string): {
+  slugInUrl: string | null;
   page: AuthorityPage;
   complaintId: string | null;
 } {
   const clean = pathname.replace(/\/+$/, '');
-  const lower = clean.toLowerCase();
+  const parts = clean.split('/').filter(Boolean);
+  // Expect /authority/<optional-slug>/<rest...>
+  if (parts[0]?.toLowerCase() !== 'authority') {
+    return { slugInUrl: null, page: 'overview', complaintId: null };
+  }
 
-  if (lower.startsWith('/authority/overview/complaints/')) {
-    const id = clean.slice('/authority/overview/complaints/'.length).trim();
-    if (id) return { page: 'detail', complaintId: decodeURIComponent(id) };
+  const knownPages = new Set(['overview', 'profile']);
+  const hasSlug = parts[1] && !knownPages.has(parts[1].toLowerCase());
+  const slugInUrl = hasSlug ? parts[1]!.toLowerCase() : null;
+  const rest = hasSlug ? parts.slice(2) : parts.slice(1);
+  const seg0 = rest[0]?.toLowerCase();
+  const seg1 = rest[1]?.toLowerCase();
+
+  if (seg0 === 'profile') {
+    return { slugInUrl, page: 'profile', complaintId: null };
   }
-  if (lower === '/authority/overview/queue') {
-    return { page: 'queue', complaintId: null };
+  if (seg0 === 'overview') {
+    if (seg1 === 'complaints' && rest[2]) {
+      return {
+        slugInUrl,
+        page: 'detail',
+        complaintId: decodeURIComponent(rest[2]),
+      };
+    }
+    if (seg1 === 'queue') {
+      return { slugInUrl, page: 'queue', complaintId: null };
+    }
+    if (seg1 === 'map') {
+      return { slugInUrl, page: 'map', complaintId: null };
+    }
+    if (seg1 === 'departments') {
+      return { slugInUrl, page: 'departments', complaintId: null };
+    }
   }
-  if (lower === '/authority/overview/map') {
-    return { page: 'map', complaintId: null };
-  }
-  if (lower === '/authority/overview/departments') {
-    return { page: 'departments', complaintId: null };
-  }
-  if (lower === '/authority/profile') {
-    return { page: 'profile', complaintId: null };
-  }
-  return { page: 'overview', complaintId: null };
+  return { slugInUrl, page: 'overview', complaintId: null };
 }
 
 export function AuthoritySection({
   user,
+  assignedDepartmentHint = null,
   pathname,
   onNavigate,
   onLogout,
 }: AuthoritySectionProps) {
-  const { page: activePage, complaintId } = resolveAuthorityRoute(pathname);
+  const {
+    slugInUrl,
+    page: activePage,
+    complaintId,
+  } = resolveAuthorityRoute(pathname);
 
   const [overview, setOverview] = useState<AuthorityOverview | null>(null);
   const [overviewError, setOverviewError] = useState<string | null>(null);
-  const [selectedDeptId, setSelectedDeptId] = useState<string>('all');
+  const [selectedDeptId, setSelectedDeptId] = useState<string>(
+    assignedDepartmentHint?.id ?? 'all',
+  );
 
   // Incoming queue state
   const [queueItems, setQueueItems] = useState<AuthorityQueueItem[]>([]);
@@ -187,8 +218,25 @@ export function AuthoritySection({
   const [notifyUrgent, setNotifyUrgent] = useState(true);
 
   const departments: DepartmentInfo[] = overview?.departments ?? [];
-  const boundDepartment = overview?.assignedDepartment ?? null;
+  const boundDepartment =
+    overview?.assignedDepartment ?? assignedDepartmentHint ?? null;
   const effectiveDeptId = boundDepartment?.id ?? selectedDeptId;
+  const AUTHORITY_PATHS = useMemo(
+    () => buildAuthorityPaths(boundDepartment?.slug ?? null),
+    [boundDepartment?.slug],
+  );
+  const SIDEBAR_NAV = useMemo(
+    () => buildSidebarNav(AUTHORITY_PATHS),
+    [AUTHORITY_PATHS],
+  );
+
+  // Enforce per-department URL boundary on the client side as well.
+  useEffect(() => {
+    if (!boundDepartment) return;
+    if (slugInUrl !== boundDepartment.slug) {
+      onNavigate(`/authority/${boundDepartment.slug}/overview`);
+    }
+  }, [boundDepartment, slugInUrl, onNavigate]);
 
   const formatCategory = useCallback(
     (id: string) => CATEGORY_LABELS[id] ?? id,
@@ -204,8 +252,10 @@ export function AuthoritySection({
   const goTo = (path: string) => onNavigate(path);
   const openComplaint = useCallback(
     (id: string) =>
-      onNavigate(`/authority/overview/complaints/${encodeURIComponent(id)}`),
-    [onNavigate],
+      onNavigate(
+        `${AUTHORITY_PATHS.overview}/complaints/${encodeURIComponent(id)}`,
+      ),
+    [onNavigate, AUTHORITY_PATHS.overview],
   );
 
   const loadOverview = useCallback((deptId: string) => {
