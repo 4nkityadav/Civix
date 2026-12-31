@@ -26,6 +26,14 @@ export interface AuthConfigStatus {
   redirectUri: string;
 }
 
+export interface AdminReadiness {
+  usersReady: boolean;
+  officerProfilesReady: boolean;
+  complaintsReady: boolean;
+  photosReady: boolean;
+  updatesReady: boolean;
+}
+
 export interface AdminOverview {
   section: 'admin';
   message: string;
@@ -37,6 +45,52 @@ export interface AdminOverview {
     total: number;
   };
   uptimeSeconds: number;
+  readiness: AdminReadiness;
+  departmentCount: number;
+}
+
+export interface AdminUserItem {
+  id: string;
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+  role: UserRole;
+  departmentId: string | null;
+  departmentName: string | null;
+  createdAt: string;
+  lastLoginAt: string;
+}
+
+export interface RoleInviteItem {
+  email: string;
+  name: string;
+  role: UserRole;
+  departmentId: string | null;
+  departmentName: string | null;
+  updatedAt: string;
+}
+
+export interface AdminDepartmentItem {
+  id: string;
+  slug: string;
+  name: string;
+  shortName: string;
+  authorityGroup: string;
+  description: string;
+  examples: string[];
+  officers: Array<{ id: string; name: string; email: string }>;
+  openComplaints: number | null;
+  resolvedComplaints: number | null;
+}
+
+export interface AdminComplaintItem {
+  id: string;
+  title: string;
+  category: string;
+  status: string;
+  priority: string | null;
+  formattedAddress: string | null;
+  createdAt: string;
 }
 
 export interface DepartmentInfo {

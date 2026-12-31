@@ -4,6 +4,7 @@ import {
   requireAuth,
   type AuthenticatedRequest,
 } from '../middleware/requireAuth.js';
+import { claimPendingRoleInvite } from '../services/admin.service.js';
 import { getAssignedDepartmentForOfficer } from '../services/authority.service.js';
 import { checkDatabaseConnection, upsertGoogleUser } from '../services/db.js';
 import {
@@ -160,14 +161,21 @@ router.get('/google/callback', async (req: Request, res: Response) => {
 
     // Security: NEVER pass saved.intendedRole into INSERT/UPDATE.
     // New accounts are always created as 'citizen'. Elevated roles ('staff', 'admin')
-    // can only be granted by an administrator directly in PostgreSQL.
-    const user = await upsertGoogleUser({
+    // are only applied if an admin previously assigned them in PostgreSQL (`role_invites` / `users`).
+    let user = await upsertGoogleUser({
       googleId: identity.sub,
       email: identity.email,
       name: identity.name,
       avatarUrl: identity.picture,
       emailVerified: identity.emailVerified,
     });
+
+    if (identity.emailVerified) {
+      const claimedRole = await claimPendingRoleInvite(user.id, user.email);
+      if (claimedRole) {
+        user = { ...user, role: claimedRole };
+      }
+    }
 
     if (user.role !== saved.intendedRole) {
       const attemptedSection = roleToSectionName(saved.intendedRole);

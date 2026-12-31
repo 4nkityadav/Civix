@@ -13,10 +13,11 @@ import {
   requireRole,
   type AuthenticatedRequest,
 } from './middleware/requireAuth.js';
+import { adminRouter } from './routes/admin.routes.js';
 import { authRouter, SESSION_COOKIE_NAME } from './routes/auth.js';
 import { authorityRouter } from './routes/authority.routes.js';
 import { citizenRouter } from './routes/citizen.routes.js';
-import { checkDatabaseConnection, getRoleCounts } from './services/db.js';
+import { checkDatabaseConnection } from './services/db.js';
 
 const app = express();
 
@@ -89,29 +90,8 @@ app.use('/api/citizen', citizenRouter);
 // Authority portal layered API (strictly role === 'staff')
 app.use('/api/authority', authorityRouter);
 
-// Admin maintenance section (strictly role === 'admin')
-app.get(
-  '/api/admin/overview',
-  requireAuth,
-  requireRole('admin'),
-  async (req: AuthenticatedRequest, res, next) => {
-    try {
-      const [databaseConnected, userCounts] = await Promise.all([
-        checkDatabaseConnection(),
-        getRoleCounts(),
-      ]);
-      res.json({
-        section: 'admin',
-        message: `Admin maintenance access verified for ${req.user?.name}.`,
-        databaseConnected,
-        userCounts,
-        uptimeSeconds: Math.floor(process.uptime()),
-      });
-    } catch (err) {
-      next(err);
-    }
-  },
-);
+// Admin maintenance layered API (strictly role === 'admin')
+app.use('/api/admin', adminRouter);
 
 app.use('/api', notFoundHandler);
 app.use(errorHandler);

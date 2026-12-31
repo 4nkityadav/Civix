@@ -1,6 +1,10 @@
 import type {
+  AdminComplaintItem,
+  AdminDepartmentItem,
   AdminOverview,
+  AdminUserItem,
   AuthConfigStatus,
+  RoleInviteItem,
   AuthorityComplaintDetail,
   AuthorityInsights,
   AuthorityListResponse,
@@ -138,6 +142,131 @@ export async function fetchAdminOverview(): Promise<AdminOverview> {
     headers: { Accept: 'application/json' },
   });
   return readJsonOrThrow<AdminOverview>(response);
+}
+
+export async function fetchAdminUsers(params?: {
+  role?: string;
+  search?: string;
+}): Promise<{
+  users: AdminUserItem[];
+  invites: RoleInviteItem[];
+  departments: DepartmentInfo[];
+  officerProfilesReady: boolean;
+}> {
+  const qs = new URLSearchParams();
+  if (params?.role && params.role !== 'all') qs.set('role', params.role);
+  if (params?.search?.trim()) qs.set('search', params.search.trim());
+  const response = await fetch(
+    `${API_BASE}/api/admin/users${qs.toString() ? `?${qs}` : ''}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  return readJsonOrThrow(response);
+}
+
+export async function assignAdminAccountByEmail(payload: {
+  email: string;
+  name: string;
+  role: UserRole;
+  departmentId?: string | null;
+}): Promise<
+  | { status: 'updated_existing'; user: AdminUserItem }
+  | { status: 'pending_invite'; invite: RoleInviteItem }
+> {
+  const response = await fetch(`${API_BASE}/api/admin/users/assign`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  return readJsonOrThrow(response);
+}
+
+export async function deleteAdminRoleInvite(email: string): Promise<void> {
+  const response = await fetch(
+    `${API_BASE}/api/admin/invites/${encodeURIComponent(email)}`,
+    {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  await readJsonOrThrow(response);
+}
+
+export async function updateAdminUserRole(
+  userId: string,
+  payload: { role: UserRole; departmentId?: string | null },
+): Promise<AdminUserItem> {
+  const response = await fetch(
+    `${API_BASE}/api/admin/users/${encodeURIComponent(userId)}/role`,
+    {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+  const data = await readJsonOrThrow<{ user: AdminUserItem }>(response);
+  return data.user;
+}
+
+export async function fetchAdminDepartments(): Promise<{
+  schemaReady: boolean;
+  officerProfilesReady: boolean;
+  departments: AdminDepartmentItem[];
+}> {
+  const response = await fetch(`${API_BASE}/api/admin/departments`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  });
+  return readJsonOrThrow(response);
+}
+
+export async function fetchAdminComplaints(params?: {
+  department?: string;
+  status?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}): Promise<{
+  schemaReady: boolean;
+  items: AdminComplaintItem[];
+  departments: DepartmentInfo[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}> {
+  const qs = new URLSearchParams();
+  if (params?.department && params.department !== 'all') {
+    qs.set('department', params.department);
+  }
+  if (params?.status && params.status !== 'all') qs.set('status', params.status);
+  if (params?.search?.trim()) qs.set('search', params.search.trim());
+  if (params?.page) qs.set('page', String(params.page));
+  if (params?.limit) qs.set('limit', String(params.limit));
+  const response = await fetch(
+    `${API_BASE}/api/admin/complaints${qs.toString() ? `?${qs}` : ''}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  return readJsonOrThrow(response);
 }
 
 export async function fetchAuthorityDepartments(): Promise<

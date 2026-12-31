@@ -30,11 +30,11 @@ const LOGIN_SECTIONS = [
 
 const SECTION_COPY: Record<SectionName, string> = {
   citizen:
-    'Report local civic issues with photos and track updates from your neighborhood.',
+    'Report local problems with photos and map pins, and track them until fixed.',
   authority:
-    'Review incoming complaints, assign departments, and update resolution progress.',
+    "Handle your department's complaints, assign ground teams, and update citizens with proof.",
   admin:
-    'Maintain BETTERBLOCK, manage portal roles, and monitor overall system health.',
+    'Manage portal accounts, department access, and overall system health in one place.',
 };
 
 function getInitialSectionFromPath(): SectionName {
@@ -71,6 +71,7 @@ function defaultPathForSection(
   department?: DepartmentInfo | null,
 ): string {
   if (section === 'citizen') return '/citizen/overview';
+  if (section === 'admin') return '/admin/overview';
   if (section === 'authority') {
     return department
       ? `/authority/${department.slug}/overview`
@@ -195,6 +196,7 @@ export function App() {
           if (
             isAllowedSubPath(existing, session.section) &&
             !(session.section === 'citizen' && existing === '/citizen') &&
+            !(session.section === 'admin' && existing === '/admin') &&
             !(session.section === 'authority' && existing === '/authority') &&
             matchesOfficerDept
           ) {
@@ -273,7 +275,14 @@ export function App() {
 
   if (sessionState === 'authenticated' && user && activeSection) {
     if (activeSection === 'admin') {
-      return <AdminSection user={user} onLogout={handleLogout} />;
+      return (
+        <AdminSection
+          user={user}
+          pathname={currentPath}
+          onNavigate={(path) => navigate(path)}
+          onLogout={handleLogout}
+        />
+      );
     }
     if (activeSection === 'authority') {
       return (
@@ -339,36 +348,6 @@ export function App() {
               ← Home
             </a>
           </header>
-
-          <div className="auth-overview">
-            <h1 className="auth-brand__headline">
-              Report local civic issues with exact map precision.
-            </h1>
-
-            <ul className="auth-pillars" aria-label="How BETTERBLOCK works">
-              <li className="auth-pillar">
-                <span className="auth-pillar__num">01</span>
-                <span className="auth-pillar__text">
-                  <strong>Citizen Portal</strong> — Submit a photograph tied to
-                  the exact street location and track progress.
-                </span>
-              </li>
-              <li className="auth-pillar">
-                <span className="auth-pillar__num">02</span>
-                <span className="auth-pillar__text">
-                  <strong>Authority Portal</strong> — Review complaints, assign
-                  teams, and upload resolution evidence.
-                </span>
-              </li>
-              <li className="auth-pillar">
-                <span className="auth-pillar__num">03</span>
-                <span className="auth-pillar__text">
-                  <strong>Admin Console</strong> — Maintain the platform,
-                  accounts, and overall system health.
-                </span>
-              </li>
-            </ul>
-          </div>
 
           <div className="auth-action-area">
             <div className="auth-card">

@@ -34,6 +34,28 @@ const VIEWBOX_W = 612;
 const VIEWBOX_H = 696;
 const LIGHT_RADIUS = 165;
 
+// Tasteful muted atlas shades assigned uniquely across states on hover/select.
+const STATE_SHADES: Array<{ fill: string; stroke: string }> = [
+  { fill: '#FDE68A', stroke: '#B45309' }, // amber
+  { fill: '#BBF7D0', stroke: '#15803D' }, // sage green
+  { fill: '#BFDBFE', stroke: '#1D4ED8' }, // civic blue
+  { fill: '#FED7AA', stroke: '#C2410C' }, // terracotta
+  { fill: '#99F6E4', stroke: '#0F766E' }, // teal
+  { fill: '#C7D2FE', stroke: '#3730A3' }, // slate indigo
+  { fill: '#FECDD3', stroke: '#BE123C' }, // clay rose
+  { fill: '#E9D5FF', stroke: '#6B21A8' }, // muted plum
+  { fill: '#D9F99D', stroke: '#4D7C0F' }, // olive leaf
+  { fill: '#BAE6FD', stroke: '#0369A1' }, // azure
+];
+
+function getStateShade(stateId: string, index: number) {
+  let hash = index;
+  for (let i = 0; i < stateId.length; i += 1) {
+    hash = (hash * 31 + stateId.charCodeAt(i)) >>> 0;
+  }
+  return STATE_SHADES[hash % STATE_SHADES.length]!;
+}
+
 /**
  * Interactive dark-theme map of India. Moving the cursor near or over the map
  * smoothly illuminates borders, land texture, nearby states, and key city pins.
@@ -60,9 +82,22 @@ export function IndiaCivicMap() {
     strength: 0.42,
   });
 
-  const [activeState, setActiveState] = useState<string | null>(null);
+  const [activeState, setActiveState] = useState<{
+    id: string;
+    name: string;
+    fill: string;
+    stroke: string;
+  } | null>(null);
 
   const locations = useMemo<MapLocation[]>(() => indiaMap.locations, []);
+
+  const stateShadeMap = useMemo(() => {
+    const map: Record<string, { fill: string; stroke: string }> = {};
+    locations.forEach((loc, idx) => {
+      map[loc.id] = getStateShade(loc.id, idx);
+    });
+    return map;
+  }, [locations]);
 
   // Measure state bounding box centers once so proximity illumination is exact.
   useEffect(() => {
@@ -266,49 +301,93 @@ export function IndiaCivicMap() {
             </pattern>
           </defs>
 
-          {/* 1. Base light atlas outline of India */}
-          <g className="india-map__base">
+          {/* 0. Darker outer country silhouette boundary */}
+          <g className="india-map__outline" pointerEvents="none">
             {locations.map((loc) => (
               <path
-                key={`base-${loc.id}`}
-                ref={(el) => {
-                  statePathRefs.current[loc.id] = el;
-                }}
+                key={`outline-${loc.id}`}
                 d={loc.path}
-                className="india-state-base"
-                onPointerEnter={() => setActiveState(loc.name)}
-                onClick={() => setActiveState(loc.name)}
+                fill="#1e293b"
+                stroke="#1e293b"
+                strokeWidth="3.4"
+                strokeLinejoin="round"
               />
             ))}
+          </g>
+
+          {/* 1. Base atlas outline of India with darker internal state borders */}
+          <g className="india-map__base">
+            {locations.map((loc) => {
+              const shade = stateShadeMap[loc.id]!;
+              const isHovered = activeState?.id === loc.id;
+              return (
+                <path
+                  key={`base-${loc.id}`}
+                  ref={(el) => {
+                    statePathRefs.current[loc.id] = el;
+                  }}
+                  d={loc.path}
+                  className="india-state-base"
+                  style={
+                    isHovered
+                      ? { fill: shade.fill, stroke: shade.stroke, strokeWidth: 1.8 }
+                      : undefined
+                  }
+                  onPointerEnter={() =>
+                    setActiveState({
+                      id: loc.id,
+                      name: loc.name,
+                      fill: shade.fill,
+                      stroke: shade.stroke,
+                    })
+                  }
+                  onClick={() =>
+                    setActiveState({
+                      id: loc.id,
+                      name: loc.name,
+                      fill: shade.fill,
+                      stroke: shade.stroke,
+                    })
+                  }
+                />
+              );
+            })}
           </g>
 
           {/* 2. Per-state proximity highlight layer */}
           <g className="india-map__proximity" pointerEvents="none">
-            {locations.map((loc) => (
-              <path
-                key={`glow-${loc.id}`}
-                ref={(el) => {
-                  stateGlowRefs.current[loc.id] = el;
-                }}
-                d={loc.path}
-                className="india-state-proximity"
-                style={{ opacity: 0 }}
-              />
-            ))}
+            {locations.map((loc) => {
+              const isHovered = activeState?.id === loc.id;
+              return (
+                <path
+                  key={`glow-${loc.id}`}
+                  ref={(el) => {
+                    stateGlowRefs.current[loc.id] = el;
+                  }}
+                  d={loc.path}
+                  className="india-state-proximity"
+                  style={{ opacity: 0, display: isHovered ? 'none' : undefined }}
+                />
+              );
+            })}
           </g>
 
           {/* 3. Cursor-masked civic-blue highlight outline + dot texture */}
           <g mask="url(#cp-map-light-mask)" pointerEvents="none">
-            {locations.map((loc) => (
-              <path
-                key={`lit-${loc.id}`}
-                d={loc.path}
-                fill="url(#cp-map-grid-dots)"
-                stroke="#1B4B82"
-                strokeWidth="1.45"
-                strokeLinejoin="round"
-              />
-            ))}
+            {locations.map((loc) => {
+              const isHovered = activeState?.id === loc.id;
+              const shade = stateShadeMap[loc.id]!;
+              return (
+                <path
+                  key={`lit-${loc.id}`}
+                  d={loc.path}
+                  fill="url(#cp-map-grid-dots)"
+                  stroke={isHovered ? shade.stroke : '#334155'}
+                  strokeWidth={isHovered ? '2' : '1.4'}
+                  strokeLinejoin="round"
+                />
+              );
+            })}
           </g>
 
           {/* Subtle drafting reticle following cursor */}
@@ -356,9 +435,15 @@ export function IndiaCivicMap() {
       {/* Quiet editorial caption bar at the bottom of the map half */}
       <div className="map-panel__footer">
         <div className="map-caption">
-          <span className="map-caption__dot" aria-hidden="true" />
+          <span
+            className="map-caption__dot"
+            aria-hidden="true"
+            style={
+              activeState ? { backgroundColor: activeState.stroke } : undefined
+            }
+          />
           <span>
-            {activeState ? activeState : 'Move cursor to light up India'}
+            {activeState ? activeState.name : 'Move cursor to light up India'}
           </span>
         </div>
         <span className="map-caption__meta">
