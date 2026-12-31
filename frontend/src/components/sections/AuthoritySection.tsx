@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   assignAuthorityComplaint,
   fetchAuthorityComplaintDetail,
   fetchAuthorityComplaints,
+  fetchAuthorityInsights,
   fetchAuthorityMapPins,
   fetchAuthorityOverview,
   updateAuthorityComplaintStatus,
+  uploadAuthorityProofPhoto,
 } from '../../services/authApi';
 import type {
   AuthorityComplaintDetail,
+  AuthorityInsights,
   AuthorityMapPin,
   AuthorityOverview,
   AuthorityQueueItem,
@@ -17,12 +20,12 @@ import type {
 } from '../../types/auth';
 import { AuthorityMapView } from '../AuthorityMapView';
 import {
-  AuthorityDeskSvg,
   NearbyMapSvg,
   ProfileCardSvg,
   ReportsListSvg,
   SummaryChartSvg,
 } from '../CivicIllustrations';
+import { ComplaintPinPreview } from '../ComplaintPinPreview';
 import { SearchExpand, ToggleSquash } from '../ui';
 import { SectionShell, type SidebarNavItem } from './SectionShell';
 
@@ -38,7 +41,7 @@ export type AuthorityPage =
   | 'overview'
   | 'queue'
   | 'map'
-  | 'departments'
+  | 'insights'
   | 'detail'
   | 'profile';
 
@@ -49,12 +52,14 @@ function buildAuthorityPaths(deptSlug: string | null) {
     overview: `${base}/overview`,
     queue: `${base}/overview/queue`,
     map: `${base}/overview/map`,
-    departments: `${base}/overview/departments`,
+    insights: `${base}/overview/insights`,
     profile: `${base}/profile`,
   };
 }
 
-function buildSidebarNav(paths: ReturnType<typeof buildAuthorityPaths>): SidebarNavItem[] {
+function buildSidebarNav(
+  paths: ReturnType<typeof buildAuthorityPaths>,
+): SidebarNavItem[] {
   return [
     {
       id: 'overview',
@@ -72,9 +77,9 @@ function buildSidebarNav(paths: ReturnType<typeof buildAuthorityPaths>): Sidebar
           path: paths.map,
         },
         {
-          id: 'departments',
-          label: 'Government Departments',
-          path: paths.departments,
+          id: 'insights',
+          label: 'Insights & Stats',
+          path: paths.insights,
         },
       ],
     },
@@ -126,7 +131,6 @@ function resolveAuthorityRoute(pathname: string): {
 } {
   const clean = pathname.replace(/\/+$/, '');
   const parts = clean.split('/').filter(Boolean);
-  // Expect /authority/<optional-slug>/<rest...>
   if (parts[0]?.toLowerCase() !== 'authority') {
     return { slugInUrl: null, page: 'overview', complaintId: null };
   }
@@ -155,8 +159,8 @@ function resolveAuthorityRoute(pathname: string): {
     if (seg1 === 'map') {
       return { slugInUrl, page: 'map', complaintId: null };
     }
-    if (seg1 === 'departments') {
-      return { slugInUrl, page: 'departments', complaintId: null };
+    if (seg1 === 'insights') {
+      return { slugInUrl, page: 'insights', complaintId: null };
     }
   }
   return { slugInUrl, page: 'overview', complaintId: null };
@@ -190,6 +194,8 @@ export function AuthoritySection({
   const [queueError, setQueueError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [queuePage, setQueuePage] = useState(1);
   const [queueTotalPages, setQueueTotalPages] = useState(0);
@@ -201,14 +207,29 @@ export function AuthoritySection({
   const [mapLoading, setMapLoading] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
 
-  // Complaint detail / action state
+  // Insights state
+  const [insights, setInsights] = useState<AuthorityInsights | null>(null);
+  const [insightsSchemaReady, setInsightsSchemaReady] = useState<
+    boolean | null
+  >(null);
+  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [insightsError, setInsightsError] = useState<string | null>(null);
+
+  // Complaint detail / actions state
   const [detail, setDetail] = useState<AuthorityComplaintDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [nextStatus, setNextStatus] = useState('under_review');
   const [statusNote, setStatusNote] = useState('');
   const [nextPriority, setNextPriority] = useState('normal');
+  const [assignedTo, setAssignedTo] = useState('');
   const [transferDeptId, setTransferDeptId] = useState('');
+  const [proofFile, setProofFile] = useState<{
+    name: string;
+    dataUrl: string;
+  } | null>(null);
+  const [proofNote, setProofNote] = useState('');
+  const proofInputRef = useRef<HTMLInputElement>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -230,7 +251,7 @@ export function AuthoritySection({
     [AUTHORITY_PATHS],
   );
 
-  // Enforce per-department URL boundary on the client side as well.
+  // Keep bound officers strictly inside their own department URL.
   useEffect(() => {
     if (!boundDepartment) return;
     if (slugInUrl !== boundDepartment.slug) {
@@ -286,6 +307,8 @@ export function AuthoritySection({
         priority: priorityFilter,
         department: effectiveDeptId,
         search: searchQuery,
+        fromDate: fromDate || undefined,
+        toDate: toDate || undefined,
         page: queuePage,
         limit: 15,
       })
@@ -314,6 +337,8 @@ export function AuthoritySection({
     priorityFilter,
     effectiveDeptId,
     searchQuery,
+    fromDate,
+    toDate,
     queuePage,
   ]);
 
@@ -342,12 +367,38 @@ export function AuthoritySection({
   }, [activePage, effectiveDeptId]);
 
   useEffect(() => {
+    if (activePage !== 'insights') return;
+    let active = true;
+    setInsightsLoading(true);
+    setInsightsError(null);
+
+    fetchAuthorityInsights(effectiveDeptId)
+      .then((res) => {
+        if (!active) return;
+        setInsightsSchemaReady(res.schemaReady);
+        setInsights(res.insights);
+      })
+      .catch((err: Error) => {
+        if (active) setInsightsError(err.message);
+      })
+      .finally(() => {
+        if (active) setInsightsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activePage, effectiveDeptId]);
+
+  useEffect(() => {
     if (activePage !== 'detail' || !complaintId) return;
     let active = true;
     setDetailLoading(true);
     setDetailError(null);
     setActionSuccess(null);
     setActionError(null);
+    setProofFile(null);
+    setProofNote('');
 
     fetchAuthorityComplaintDetail(complaintId)
       .then((res) => {
@@ -387,7 +438,7 @@ export function AuthoritySection({
       setDetail(refreshed);
       setStatusNote('');
       setActionSuccess(
-        `Status updated to "${formatStatusLabel(refreshed.complaint.status)}".`,
+        `Status updated to "${formatStatusLabel(refreshed.complaint.status)}". Citizens can now see this update.`,
       );
       loadOverview(effectiveDeptId);
     } catch (err) {
@@ -407,11 +458,62 @@ export function AuthoritySection({
       await assignAuthorityComplaint(complaintId, {
         priority: nextPriority,
         departmentId: transferDeptId || undefined,
+        assignedTo: assignedTo.trim() || undefined,
       });
       const refreshed = await fetchAuthorityComplaintDetail(complaintId);
       setDetail(refreshed);
-      setActionSuccess('Priority and department updated.');
+      setAssignedTo('');
+      setActionSuccess('Priority, team assignment, and department updated.');
       loadOverview(effectiveDeptId);
+    } catch (err) {
+      setActionError((err as Error).message);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setActionError('Choose a JPG, PNG, or WebP proof photo.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setActionError('Proof photo must be 5 MB or smaller.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setProofFile({ name: file.name, dataUrl: reader.result });
+        setActionError(null);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleProofUpload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!complaintId || !proofFile || actionBusy) return;
+    setActionBusy(true);
+    setActionSuccess(null);
+    setActionError(null);
+    try {
+      await uploadAuthorityProofPhoto(complaintId, {
+        fileName: proofFile.name,
+        dataUrl: proofFile.dataUrl,
+        note: proofNote.trim() || undefined,
+      });
+      const refreshed = await fetchAuthorityComplaintDetail(complaintId);
+      setDetail(refreshed);
+      setProofFile(null);
+      setProofNote('');
+      if (proofInputRef.current) proofInputRef.current.value = '';
+      setActionSuccess(
+        'After-work proof photo uploaded and shared with the citizen.',
+      );
     } catch (err) {
       setActionError((err as Error).message);
     } finally {
@@ -424,6 +526,11 @@ export function AuthoritySection({
     if (selectedDeptId === 'all') return null;
     return departments.find((d) => d.id === selectedDeptId) ?? null;
   }, [boundDepartment, selectedDeptId, departments]);
+
+  const citizenPhotos =
+    detail?.photos.filter((p) => p.kind !== 'resolution_proof') ?? [];
+  const proofPhotos =
+    detail?.photos.filter((p) => p.kind === 'resolution_proof') ?? [];
 
   const formattedLastLogin = new Date(user.lastLoginAt).toLocaleString(
     undefined,
@@ -443,38 +550,38 @@ export function AuthoritySection({
       kicker: 'Authority Portal  /  Overview',
       title: overview?.message ?? `Welcome, ${user.name}.`,
       subtitle: activeDepartmentInfo
-        ? `Operating desk: ${activeDepartmentInfo.name}. Review incoming citizen reports, set priority, and post updates.`
-        : 'Review citizen complaints across government departments, assign priority, and track progress until resolved.',
+        ? `Operating desk: ${activeDepartmentInfo.name}. Review incoming reports, share progress updates with citizens, and close resolved work with proof.`
+        : 'Review citizen complaints, assign field teams, post progress updates, and close resolved issues with proof.',
     },
     queue: {
       kicker: 'Authority Portal  /  Incoming Complaints',
       title: 'Incoming Complaints',
       subtitle:
-        'Search, filter, and open complaints submitted to your department.',
+        'Search and filter reports by status, priority, or date, then open any report to act on it.',
     },
     map: {
       kicker: 'Authority Portal  /  Map View',
       title: 'Complaints Map View',
       subtitle:
-        'See exact pinned locations on the map color-coded by status and priority.',
+        'See exact pinned locations color-coded by status and priority.',
     },
-    departments: {
-      kicker: 'Authority Portal  /  Government Departments',
-      title: 'Government Departments',
+    insights: {
+      kicker: 'Authority Portal  /  Insights & Stats',
+      title: 'Department Insights',
       subtitle:
-        'Each authority department handles its own type of civic problem using a separate Officer ID.',
+        'Track pending work, resolution rate, average fix time, oldest unresolved cases, and problem hotspots.',
     },
     detail: {
       kicker: 'Authority Portal  /  Complaint Review',
       title: detail?.complaint.title ?? 'Complaint Review',
       subtitle:
-        'Check full report details, update status, set priority, or transfer to the right department.',
+        'Check citizen evidence, location pin, duplicate hints, priority advice, and post updates shown in the Citizen Portal.',
     },
     profile: {
       kicker: 'Authority Portal  /  Profile',
       title: 'Officer Profile',
       subtitle:
-        'Your unique Officer ID account details, department scope, and alert preferences.',
+        'Your unique Officer ID details, assigned department, and alert preferences.',
     },
   };
 
@@ -509,21 +616,23 @@ export function AuthoritySection({
         </div>
       )}
 
-      {/* Department desk selector bar (locked once bound in DB to a specific officer ID) */}
+      {/* Assigned department header strip */}
       {activePage !== 'profile' &&
         activePage !== 'detail' &&
         departments.length > 0 && (
           <div className="authority-dept-bar">
             <div className="authority-dept-bar__copy">
               <span className="authority-dept-bar__label">
-                {boundDepartment ? 'Assigned Department' : 'Active Authority Desk'}
+                {boundDepartment
+                  ? 'Assigned Department'
+                  : 'Active Authority Desk'}
               </span>
               <strong className="authority-dept-bar__name">
                 {boundDepartment
                   ? boundDepartment.name
                   : activeDepartmentInfo
                     ? activeDepartmentInfo.name
-                    : 'All Government Departments'}
+                    : 'All Departments'}
               </strong>
             </div>
 
@@ -553,7 +662,7 @@ export function AuthoritySection({
           </div>
         )}
 
-      {/* PAGE: /authority/overview */}
+      {/* PAGE: /authority/<slug>/overview */}
       {activePage === 'overview' && (
         <div className="overview-stack">
           <section className="formal-section" aria-labelledby="auth-stats-h">
@@ -590,9 +699,7 @@ export function AuthoritySection({
                     ? overview.counts.assigned + overview.counts.in_progress
                     : '—'}
                 </strong>
-                <span className="stat-card__meta">
-                  Field work underway
-                </span>
+                <span className="stat-card__meta">Field work underway</span>
               </article>
 
               <article className="stat-card">
@@ -634,8 +741,9 @@ export function AuthoritySection({
                   <h3 className="service-card__title">Incoming Complaints</h3>
                 </div>
                 <p className="service-card__desc">
-                  View submitted reports, filter by urgency or status, update
-                  progress notes, or transfer misrouted complaints.
+                  Review citizen photos and descriptions, assign field teams,
+                  post progress notes, upload after-work proof, or transfer
+                  misrouted cases.
                 </p>
                 <div className="service-card__foot">
                   <button
@@ -657,8 +765,8 @@ export function AuthoritySection({
                   <h3 className="service-card__title">Map View</h3>
                 </div>
                 <p className="service-card__desc">
-                  Inspect exact map pins for potholes, transformer blasts, water
-                  leaks, and blocked drains across your city.
+                  Inspect exact map pins for issues reported in your department,
+                  color-coded by urgency and progress.
                 </p>
                 <div className="service-card__foot">
                   <button
@@ -673,23 +781,23 @@ export function AuthoritySection({
 
               <article className="service-card">
                 <div className="service-card__icon-row">
-                  <AuthorityDeskSvg size={64} />
+                  <SummaryChartSvg size={64} />
                 </div>
                 <div className="service-card__top">
                   <span className="service-card__num">03</span>
-                  <h3 className="service-card__title">Government Departments</h3>
+                  <h3 className="service-card__title">Insights &amp; Stats</h3>
                 </div>
                 <p className="service-card__desc">
-                  See how Municipal Corporation, Electricity, Water Supply, and
-                  Drainage desks each operate with separate Officer IDs.
+                  See resolution rate, average fix time, oldest unresolved
+                  complaints, and top issue hotspots in your area.
                 </p>
                 <div className="service-card__foot">
                   <button
                     type="button"
                     className="btn-action btn-action--secondary"
-                    onClick={() => goTo(AUTHORITY_PATHS.departments)}
+                    onClick={() => goTo(AUTHORITY_PATHS.insights)}
                   >
-                    View Desks
+                    View Insights
                   </button>
                 </div>
               </article>
@@ -698,9 +806,12 @@ export function AuthoritySection({
         </div>
       )}
 
-      {/* SUB-PAGE: /authority/overview/queue */}
+      {/* SUB-PAGE: /authority/<slug>/overview/queue */}
       {activePage === 'queue' && (
-        <section className="formal-panel" aria-label="Incoming complaints queue">
+        <section
+          className="formal-panel"
+          aria-label="Incoming complaints queue"
+        >
           <div className="formal-panel__toolbar">
             <div>
               <h2 className="formal-section__title">Complaints Queue</h2>
@@ -753,6 +864,49 @@ export function AuthoritySection({
             </div>
           </div>
 
+          <div className="authority-date-bar">
+            <label className="authority-date-field">
+              <span className="form-hint">From date</span>
+              <input
+                type="date"
+                className="form-input form-select-compact"
+                value={fromDate}
+                onChange={(e) => {
+                  setFromDate(e.target.value);
+                  setQueuePage(1);
+                }}
+              />
+            </label>
+            <label className="authority-date-field">
+              <span className="form-hint">To date</span>
+              <input
+                type="date"
+                className="form-input form-select-compact"
+                value={toDate}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setQueuePage(1);
+                }}
+              />
+            </label>
+            {(fromDate || toDate || searchQuery || statusFilter !== 'all' || priorityFilter !== 'all') && (
+              <button
+                type="button"
+                className="btn-link"
+                onClick={() => {
+                  setFromDate('');
+                  setToDate('');
+                  setSearchQuery('');
+                  setStatusFilter('all');
+                  setPriorityFilter('all');
+                  setQueuePage(1);
+                }}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+
           {queueError && (
             <div className="alert-box" role="alert">
               {queueError}
@@ -770,14 +924,14 @@ export function AuthoritySection({
                 {activeDepartmentInfo
                   ? activeDepartmentInfo.name
                   : 'your department'}{' '}
-                will appear in this table for review and updates.
+                will appear here for review and updates.
               </p>
             </div>
           ) : queueItems.length === 0 ? (
             <div className="empty-state">
               <ReportsListSvg size={76} />
               <strong>No matching complaints</strong>
-              <p>Try clearing the search box or switching status/priority.</p>
+              <p>Try clearing filters or choosing a wider date range.</p>
             </div>
           ) : (
             <>
@@ -881,7 +1035,7 @@ export function AuthoritySection({
         </section>
       )}
 
-      {/* SUB-PAGE: /authority/overview/map */}
+      {/* SUB-PAGE: /authority/<slug>/overview/map */}
       {activePage === 'map' && (
         <section className="formal-panel" aria-label="Complaints map view">
           <div className="formal-section__head">
@@ -911,75 +1065,130 @@ export function AuthoritySection({
           {mapSchemaReady === false && (
             <p className="form-hint">
               The map is ready. As soon as complaint saving is connected, every
-              citizen-pinned issue for your department will appear automatically.
+              citizen-pinned issue for your department will appear here.
             </p>
           )}
         </section>
       )}
 
-      {/* SUB-PAGE: /authority/overview/departments */}
-      {activePage === 'departments' && (
-        <section className="formal-section" aria-label="Government departments">
-          <div className="formal-section__head">
-            <h2 className="formal-section__title">
-              Separate Authority Desks
-            </h2>
-            <span className="formal-section__tag">
-              Unique Officer ID per department
-            </span>
-          </div>
+      {/* SUB-PAGE: /authority/<slug>/overview/insights */}
+      {activePage === 'insights' && (
+        <div className="overview-stack">
+          {insightsError && (
+            <div className="alert-box" role="alert">
+              {insightsError}
+            </div>
+          )}
 
-          <div className="dept-grid">
-            {departments.map((dept) => {
-              const isAssigned = boundDepartment?.id === dept.id;
-              const isActive = selectedDeptId === dept.id;
-              return (
-                <article
-                  key={dept.id}
-                  className={`dept-card${isAssigned ? ' is-assigned' : isActive ? ' is-selected' : ''}`}
-                >
-                  <div className="dept-card__top">
-                    <span className="dept-card__group">
-                      {dept.authorityGroup}
-                    </span>
-                    {isAssigned && (
-                      <span className="dept-card__badge">Your Desk</span>
-                    )}
-                  </div>
-                  <h3 className="dept-card__title">{dept.name}</h3>
-                  <p className="dept-card__desc">{dept.description}</p>
-                  <div className="dept-card__chips">
-                    {dept.examples.map((ex) => (
-                      <span key={ex} className="dept-chip">
-                        {ex}
-                      </span>
-                    ))}
-                  </div>
-                  <div className="dept-card__foot">
-                    <span className="form-hint">
-                      Code: <code>{dept.id}</code>
-                    </span>
-                    {!boundDepartment && (
-                      <button
-                        type="button"
-                        className="btn-link"
-                        onClick={() => {
-                          setSelectedDeptId(dept.id);
-                          goTo(AUTHORITY_PATHS.queue);
-                        }}
-                      >
-                        View queue →
-                      </button>
-                    )}
-                  </div>
+          {insightsLoading ? (
+            <p className="form-hint">Loading department insights...</p>
+          ) : insightsSchemaReady === false ? (
+            <section className="formal-panel">
+              <div className="empty-state">
+                <SummaryChartSvg size={76} />
+                <strong>No insights data yet</strong>
+                <p>
+                  Resolution times, pending lists, and hotspot areas will
+                  calculate automatically once complaints are saved in the
+                  database.
+                </p>
+              </div>
+            </section>
+          ) : insights ? (
+            <>
+              <div className="stat-grid">
+                <article className="stat-card">
+                  <span className="stat-card__label">Total Complaints</span>
+                  <strong className="stat-card__value">{insights.total}</strong>
+                  <span className="stat-card__meta">All-time for desk</span>
                 </article>
-              );
-            })}
-          </div>
-        </section>
+                <article className="stat-card">
+                  <span className="stat-card__label">Open Cases</span>
+                  <strong className="stat-card__value">
+                    {insights.openCount}
+                  </strong>
+                  <span className="stat-card__meta">Still awaiting fix</span>
+                </article>
+                <article className="stat-card">
+                  <span className="stat-card__label">Resolution Rate</span>
+                  <strong className="stat-card__value">
+                    {insights.resolutionRatePercent}%
+                  </strong>
+                  <span className="stat-card__meta">
+                    {insights.resolvedCount} resolved
+                  </span>
+                </article>
+                <article className="stat-card">
+                  <span className="stat-card__label">Avg. Fix Time</span>
+                  <strong className="stat-card__value">
+                    {insights.avgResolutionHours !== null
+                      ? insights.avgResolutionHours >= 48
+                        ? `${(insights.avgResolutionHours / 24).toFixed(1)}d`
+                        : `${insights.avgResolutionHours}h`
+                      : '—'}
+                  </strong>
+                  <span className="stat-card__meta">
+                    From report to resolved
+                  </span>
+                </article>
+              </div>
+
+              <div className="insights-grid">
+                <section className="formal-panel">
+                  <h2 className="formal-section__title">Top Issue Hotspots</h2>
+                  {insights.topHotspots.length === 0 ? (
+                    <p className="form-hint">No hotspot areas yet.</p>
+                  ) : (
+                    <ul className="timeline-list">
+                      {insights.topHotspots.map((spot) => (
+                        <li key={spot.area} className="insights-row">
+                          <span>{spot.area}</span>
+                          <strong>{spot.count}</strong>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+
+                <section className="formal-panel">
+                  <h2 className="formal-section__title">
+                    Oldest Unresolved Cases
+                  </h2>
+                  {insights.oldestPending.length === 0 ? (
+                    <p className="form-hint">No pending complaints.</p>
+                  ) : (
+                    <ul className="timeline-list">
+                      {insights.oldestPending.map((item) => (
+                        <li key={item.id} className="insights-row">
+                          <div>
+                            <strong>{item.title}</strong>
+                            <span className="authority-table__sub">
+                              {new Date(item.createdAt).toLocaleDateString(
+                                undefined,
+                                { dateStyle: 'medium' },
+                              )}{' '}
+                              · {formatStatusLabel(item.status)}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-link"
+                            onClick={() => openComplaint(item.id)}
+                          >
+                            Review →
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
+            </>
+          ) : null}
+        </div>
       )}
 
-      {/* SUB-PAGE: /authority/overview/complaints/:id */}
+      {/* SUB-PAGE: /authority/<slug>/overview/complaints/:id */}
       {activePage === 'detail' && (
         <section className="formal-panel" aria-label="Complaint review details">
           <div className="authority-detail-top">
@@ -1024,6 +1233,88 @@ export function AuthoritySection({
                   {detail.complaint.description}
                 </p>
 
+                {/* Case Brief & Priority Suggestion (human review) */}
+                <div className="advice-box">
+                  <div className="advice-box__head">
+                    <strong>Case Brief &amp; Priority Suggestion</strong>
+                    <button
+                      type="button"
+                      className="category-suggestion__btn"
+                      onClick={() =>
+                        setNextPriority(detail.advice.suggestedPriority)
+                      }
+                    >
+                      Use {detail.advice.suggestedPriority} priority
+                    </button>
+                  </div>
+                  <p className="form-hint">
+                    <strong>Next step:</strong>{' '}
+                    {detail.advice.brief.recommendedStep}
+                  </p>
+                  <ul className="advice-reasons">
+                    {detail.advice.reasons.map((r) => (
+                      <li key={r}>{r}</li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Submitted Citizen Photos */}
+                <div>
+                  <h3 className="authority-timeline__title">
+                    Citizen Photos ({citizenPhotos.length})
+                  </h3>
+                  {citizenPhotos.length === 0 ? (
+                    <p className="form-hint">
+                      No citizen photos attached to this report.
+                    </p>
+                  ) : (
+                    <div className="photo-preview-grid">
+                      {citizenPhotos.map((p) => (
+                        <a
+                          key={p.id}
+                          href={p.imageUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="photo-preview-card"
+                        >
+                          <img
+                            src={p.imageUrl}
+                            alt="Citizen report evidence"
+                            className="photo-preview-img"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Resolution Proof Photos */}
+                {proofPhotos.length > 0 && (
+                  <div>
+                    <h3 className="authority-timeline__title">
+                      After-Work Proof Photos ({proofPhotos.length})
+                    </h3>
+                    <div className="photo-preview-grid">
+                      {proofPhotos.map((p) => (
+                        <a
+                          key={p.id}
+                          href={p.imageUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="photo-preview-card"
+                        >
+                          <img
+                            src={p.imageUrl}
+                            alt="Resolution proof"
+                            className="photo-preview-img"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Location & Exact Map Pin Preview */}
                 <div className="detail-meta-grid">
                   <div>
                     <span className="detail-label">Location</span>
@@ -1050,11 +1341,57 @@ export function AuthoritySection({
                   </div>
                 </div>
 
+                {detail.complaint.latitude !== null &&
+                  detail.complaint.longitude !== null && (
+                    <ComplaintPinPreview
+                      latitude={detail.complaint.latitude}
+                      longitude={detail.complaint.longitude}
+                      label={detail.complaint.title}
+                    />
+                  )}
+
+                {/* Possible Duplicate Reports Nearby */}
                 <div className="authority-timeline">
-                  <h3 className="authority-timeline__title">Update History</h3>
+                  <h3 className="authority-timeline__title">
+                    Possible Duplicate Reports Nearby (
+                    {detail.duplicates.length})
+                  </h3>
+                  {detail.duplicates.length === 0 ? (
+                    <p className="form-hint">
+                      No similar complaints found within 250 m.
+                    </p>
+                  ) : (
+                    <ul className="timeline-list">
+                      {detail.duplicates.map((dup) => (
+                        <li key={dup.id} className="insights-row">
+                          <div>
+                            <strong>{dup.title}</strong>
+                            <span className="authority-table__sub">
+                              {dup.reasons.join(' · ')} ·{' '}
+                              {formatStatusLabel(dup.status)}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn-link"
+                            onClick={() => openComplaint(dup.id)}
+                          >
+                            Compare →
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Update History Timeline */}
+                <div className="authority-timeline">
+                  <h3 className="authority-timeline__title">
+                    Progress Timeline (Shown to Citizen)
+                  </h3>
                   {detail.updates.length === 0 ? (
                     <p className="form-hint">
-                      No status updates recorded yet.
+                      No status updates posted yet.
                     </p>
                   ) : (
                     <ul className="timeline-list">
@@ -1094,7 +1431,7 @@ export function AuthoritySection({
                   className="authority-action-card"
                   onSubmit={handleStatusSave}
                 >
-                  <h3>Update Progress</h3>
+                  <h3>Update Work &amp; Citizen Note</h3>
                   <div className="form-row">
                     <label className="form-label" htmlFor="auth-status-select">
                       Status
@@ -1115,7 +1452,7 @@ export function AuthoritySection({
 
                   <div className="form-row">
                     <label className="form-label" htmlFor="auth-status-note">
-                      Progress Note (Visible to Citizen)
+                      Progress Note (Visible in Citizen Portal)
                     </label>
                     <textarea
                       id="auth-status-note"
@@ -1123,7 +1460,7 @@ export function AuthoritySection({
                       rows={3}
                       value={statusNote}
                       onChange={(e) => setStatusNote(e.target.value)}
-                      placeholder="e.g., Team inspected the transformer and scheduled replacement today."
+                      placeholder="e.g., Crew arrived on site and replaced the faulty cable."
                     />
                   </div>
 
@@ -1132,7 +1469,7 @@ export function AuthoritySection({
                     className="btn-action btn-action--primary"
                     disabled={actionBusy}
                   >
-                    {actionBusy ? 'Saving...' : 'Save Status Update'}
+                    {actionBusy ? 'Saving...' : 'Post Update to Citizen'}
                   </button>
                 </form>
 
@@ -1140,7 +1477,7 @@ export function AuthoritySection({
                   className="authority-action-card"
                   onSubmit={handleAssignSave}
                 >
-                  <h3>Priority &amp; Department</h3>
+                  <h3>Priority, Team &amp; Transfer</h3>
                   <div className="form-row">
                     <label className="form-label" htmlFor="auth-prio-select">
                       Priority
@@ -1158,7 +1495,25 @@ export function AuthoritySection({
                   </div>
 
                   <div className="form-row">
-                    <label className="form-label" htmlFor="auth-transfer-select">
+                    <label className="form-label" htmlFor="auth-assigned-to">
+                      Assigned Field Team / Staff
+                    </label>
+                    <input
+                      id="auth-assigned-to"
+                      type="text"
+                      className="form-input"
+                      value={assignedTo}
+                      onChange={(e) => setAssignedTo(e.target.value)}
+                      placeholder="e.g., Lineman Team B — Rajesh"
+                      maxLength={120}
+                    />
+                  </div>
+
+                  <div className="form-row">
+                    <label
+                      className="form-label"
+                      htmlFor="auth-transfer-select"
+                    >
                       Responsible Department
                     </label>
                     <select
@@ -1180,7 +1535,70 @@ export function AuthoritySection({
                     className="btn-action btn-action--secondary"
                     disabled={actionBusy}
                   >
-                    Update Priority / Transfer
+                    Save Team / Priority / Transfer
+                  </button>
+                </form>
+
+                <form
+                  className="authority-action-card"
+                  onSubmit={handleProofUpload}
+                >
+                  <h3>Upload After-Work Proof Photo</h3>
+                  <div className="form-row">
+                    <label className="form-label" htmlFor="auth-proof-file">
+                      Completed Work Photo (JPG, PNG, WebP)
+                    </label>
+                    <input
+                      ref={proofInputRef}
+                      id="auth-proof-file"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="form-input form-file-input"
+                      onChange={handleProofFileChange}
+                    />
+                  </div>
+
+                  {proofFile && (
+                    <div className="photo-preview-card">
+                      <img
+                        src={proofFile.dataUrl}
+                        alt={proofFile.name}
+                        className="photo-preview-img"
+                      />
+                      <button
+                        type="button"
+                        className="photo-remove-btn"
+                        aria-label={`Remove ${proofFile.name}`}
+                        onClick={() => setProofFile(null)}
+                      >
+                        ×
+                      </button>
+                      <span className="photo-preview-name">
+                        {proofFile.name}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="form-row">
+                    <label className="form-label" htmlFor="auth-proof-note">
+                      Note About Proof (Optional)
+                    </label>
+                    <input
+                      id="auth-proof-note"
+                      type="text"
+                      className="form-input"
+                      value={proofNote}
+                      onChange={(e) => setProofNote(e.target.value)}
+                      placeholder="e.g., Road patched and reopened safely."
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn-action btn-action--secondary"
+                    disabled={!proofFile || actionBusy}
+                  >
+                    Upload Proof Photo
                   </button>
                 </form>
               </aside>
@@ -1189,10 +1607,13 @@ export function AuthoritySection({
         </section>
       )}
 
-      {/* PAGE: /authority/profile */}
+      {/* PAGE: /authority/<slug>/profile */}
       {activePage === 'profile' && (
         <div className="profile-stack">
-          <section className="formal-panel" aria-label="Officer account details">
+          <section
+            className="formal-panel"
+            aria-label="Officer account details"
+          >
             <div className="profile-header">
               {user.avatarUrl ? (
                 <img
@@ -1305,28 +1726,6 @@ export function AuthoritySection({
                   label="High Priority Alerts"
                 />
               </div>
-            </div>
-          </section>
-
-          <section className="formal-panel" aria-label="Summary shortcut">
-            <div className="profile-summary-row">
-              <SummaryChartSvg size={58} />
-              <div>
-                <h3 className="authority-timeline__title">
-                  Need to review pending cases?
-                </h3>
-                <p className="form-hint">
-                  Go back to your department queue to filter, update status, or
-                  transfer reports to another government desk.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn-action btn-action--primary"
-                onClick={() => goTo(AUTHORITY_PATHS.queue)}
-              >
-                Go to Queue
-              </button>
             </div>
           </section>
         </div>

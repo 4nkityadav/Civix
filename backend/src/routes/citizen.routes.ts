@@ -3,6 +3,7 @@ import {
   handleCreateComplaint,
   handleGeocodeSearch,
   handleGetCategories,
+  handleGetCitizenComplaintUpdates,
   handleGetCitizenOverview,
   handleListComplaints,
   handleNearbyComplaints,
@@ -44,6 +45,10 @@ router.get(
   asyncHandler(handleReverseGeocode),
 );
 router.get('/complaints', asyncHandler(handleListComplaints));
+router.get(
+  '/complaints/:id/updates',
+  asyncHandler(handleGetCitizenComplaintUpdates),
+);
 router.post(
   '/complaints',
   citizenWriteLimiter,

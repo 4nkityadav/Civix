@@ -2,6 +2,8 @@ import cors from 'cors';
 import express from 'express';
 import session from 'express-session';
 import helmet from 'helmet';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createRateLimiter } from './middleware/rateLimit.js';
@@ -30,7 +32,10 @@ app.use(
     credentials: true,
   }),
 );
-app.use(express.json({ limit: '1mb' }));
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const UPLOADS_PROOFS_DIR = path.resolve(__dirname, '../uploads/proofs');
+
+app.use(express.json({ limit: '8mb' }));
 
 // Global API rate limit (swappable for Redis store in multi-instance deployments).
 app.use(
@@ -70,6 +75,13 @@ app.get('/api/health', async (_req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+
+// Authenticated access to uploaded resolution proof photos.
+app.use(
+  '/api/uploads/proofs',
+  requireAuth,
+  express.static(UPLOADS_PROOFS_DIR, { dotfiles: 'ignore', index: false }),
+);
 
 // Citizen portal layered API (Router -> Middleware -> Controller -> Service -> Repository)
 app.use('/api/citizen', citizenRouter);

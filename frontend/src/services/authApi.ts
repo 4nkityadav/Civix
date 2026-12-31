@@ -2,9 +2,11 @@ import type {
   AdminOverview,
   AuthConfigStatus,
   AuthorityComplaintDetail,
+  AuthorityInsights,
   AuthorityListResponse,
   AuthorityMapPin,
   AuthorityOverview,
+  AuthorityPhoto,
   AuthorityQueueItem,
   CategorySuggestion,
   CitizenOverview,
@@ -174,6 +176,8 @@ export async function fetchAuthorityComplaints(params: {
   priority?: string;
   department?: string;
   search?: string;
+  fromDate?: string;
+  toDate?: string;
   page?: number;
   limit?: number;
 }): Promise<AuthorityListResponse> {
@@ -191,6 +195,8 @@ export async function fetchAuthorityComplaints(params: {
   if (params.search && params.search.trim()) {
     qs.set('search', params.search.trim());
   }
+  if (params.fromDate) qs.set('fromDate', params.fromDate);
+  if (params.toDate) qs.set('toDate', params.toDate);
   if (params.page) qs.set('page', String(params.page));
   if (params.limit) qs.set('limit', String(params.limit));
 
@@ -265,7 +271,12 @@ export async function updateAuthorityComplaintStatus(
 
 export async function assignAuthorityComplaint(
   id: string,
-  payload: { priority?: string; departmentId?: string; note?: string },
+  payload: {
+    priority?: string;
+    departmentId?: string;
+    assignedTo?: string;
+    note?: string;
+  },
 ): Promise<AuthorityQueueItem> {
   const response = await fetch(
     `${API_BASE}/api/authority/complaints/${encodeURIComponent(id)}/assign`,
@@ -283,6 +294,69 @@ export async function assignAuthorityComplaint(
     response,
   );
   return data.complaint;
+}
+
+export async function fetchAuthorityInsights(department?: string): Promise<{
+  schemaReady: boolean;
+  assignedDepartment: DepartmentInfo | null;
+  insights: AuthorityInsights | null;
+}> {
+  const qs = new URLSearchParams();
+  if (department && department !== 'all') qs.set('department', department);
+  const response = await fetch(
+    `${API_BASE}/api/authority/insights${qs.toString() ? `?${qs}` : ''}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  return readJsonOrThrow<{
+    schemaReady: boolean;
+    assignedDepartment: DepartmentInfo | null;
+    insights: AuthorityInsights | null;
+  }>(response);
+}
+
+export async function uploadAuthorityProofPhoto(
+  id: string,
+  payload: { fileName: string; dataUrl: string; note?: string },
+): Promise<AuthorityPhoto> {
+  const response = await fetch(
+    `${API_BASE}/api/authority/complaints/${encodeURIComponent(id)}/proof`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+  const data = await readJsonOrThrow<{ photo: AuthorityPhoto }>(response);
+  return data.photo;
+}
+
+export async function fetchCitizenComplaintUpdates(id: string): Promise<{
+  updates: Array<{
+    id: string;
+    status: string;
+    note: string | null;
+    updatedByName: string | null;
+    createdAt: string;
+  }>;
+  photos: AuthorityPhoto[];
+}> {
+  const response = await fetch(
+    `${API_BASE}/api/citizen/complaints/${encodeURIComponent(id)}/updates`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  return readJsonOrThrow(response);
 }
 
 export async function fetchCitizenOverview(): Promise<CitizenOverview> {

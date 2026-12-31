@@ -348,3 +348,105 @@ export async function findNearbyPublicComplaints(
     createdAt: row.created_at.toISOString(),
   }));
 }
+
+export interface CitizenComplaintUpdateDto {
+  id: string;
+  status: string;
+  note: string | null;
+  updatedByName: string | null;
+  createdAt: string;
+}
+
+export interface CitizenComplaintPhotoDto {
+  id: string;
+  imageUrl: string;
+  kind: 'citizen' | 'resolution_proof';
+  uploadedAt: string;
+}
+
+/**
+ * Loads officer status updates and proof photos for a single complaint owned
+ * by the authenticated citizen. Uses read-only table checks.
+ */
+export async function findCitizenComplaintUpdates(
+  userId: string,
+  complaintId: string,
+): Promise<{
+  found: boolean;
+  updates: CitizenComplaintUpdateDto[];
+  photos: CitizenComplaintPhotoDto[];
+}> {
+  if (!pool) {
+    return { found: false, updates: [], photos: [] };
+  }
+
+  const ownerCheck = await pool.query<{ id: string }>(
+    'SELECT id FROM complaints WHERE id = $1 AND user_id = $2 LIMIT 1;',
+    [complaintId, userId],
+  );
+  if (ownerCheck.rows.length === 0) {
+    return { found: false, updates: [], photos: [] };
+  }
+
+  const tblCheck = await pool.query<{
+    updates_tbl: string | null;
+    photos_tbl: string | null;
+  }>(`
+    SELECT
+      to_regclass('public.complaint_updates')::text AS updates_tbl,
+      to_regclass('public.complaint_photos')::text AS photos_tbl;
+  `);
+  const tbl = tblCheck.rows[0];
+
+  let updates: CitizenComplaintUpdateDto[] = [];
+  if (tbl?.updates_tbl) {
+    const res = await pool.query<{
+      id: string;
+      status: string;
+      note: string | null;
+      name: string | null;
+      created_at: Date;
+    }>(
+      `
+        SELECT u.id, u.status, u.note, usr.name, u.created_at
+        FROM complaint_updates u
+        LEFT JOIN users usr ON usr.id = u.updated_by
+        WHERE u.complaint_id = $1
+        ORDER BY u.created_at DESC;
+      `,
+      [complaintId],
+    );
+    updates = res.rows.map((r) => ({
+      id: r.id,
+      status: r.status,
+      note: r.note,
+      updatedByName: r.name,
+      createdAt: r.created_at.toISOString(),
+    }));
+  }
+
+  let photos: CitizenComplaintPhotoDto[] = [];
+  if (tbl?.photos_tbl) {
+    const res = await pool.query<{
+      id: string;
+      image_url: string;
+      uploaded_at: Date;
+    }>(
+      `
+        SELECT id, image_url, uploaded_at
+        FROM complaint_photos
+        WHERE complaint_id = $1
+        ORDER BY uploaded_at ASC;
+      `,
+      [complaintId],
+    );
+    photos = res.rows.map((r) => ({
+      id: r.id,
+      imageUrl: r.image_url,
+      kind: r.image_url.includes('/proofs/') ? 'resolution_proof' : 'citizen',
+      uploadedAt: r.uploaded_at.toISOString(),
+    }));
+  }
+
+  return { found: true, updates, photos };
+}

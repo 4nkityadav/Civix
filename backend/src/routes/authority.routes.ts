@@ -2,11 +2,13 @@ import { Router } from 'express';
 import {
   handleAssignComplaint,
   handleGetAuthorityComplaintDetail,
+  handleGetAuthorityInsights,
   handleGetAuthorityMapPins,
   handleGetAuthorityOverview,
   handleGetDepartments,
   handleListAuthorityComplaints,
   handleUpdateComplaintStatus,
+  handleUploadProofPhoto,
 } from '../controllers/authority.controller.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
@@ -25,6 +27,7 @@ router.use(requireAuth, requireRole('staff'));
 
 router.get('/departments', asyncHandler(handleGetDepartments));
 router.get('/overview', asyncHandler(handleGetAuthorityOverview));
+router.get('/insights', asyncHandler(handleGetAuthorityInsights));
 router.get('/complaints', asyncHandler(handleListAuthorityComplaints));
 router.get('/complaints/map', asyncHandler(handleGetAuthorityMapPins));
 router.get('/complaints/:id', asyncHandler(handleGetAuthorityComplaintDetail));
@@ -37,6 +40,11 @@ router.patch(
   '/complaints/:id/assign',
   authorityWriteLimiter,
   asyncHandler(handleAssignComplaint),
+);
+router.post(
+  '/complaints/:id/proof',
+  authorityWriteLimiter,
+  asyncHandler(handleUploadProofPhoto),
 );
 
 export { router as authorityRouter };

@@ -1,3 +1,7 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { AppError } from '../errors/AppError.js';
 import {
   checkAuthoritySchemaStatus,
@@ -5,11 +9,16 @@ import {
   findAuthorityComplaints,
   findAuthorityMapPins,
   findOfficerDepartmentId,
+  findPossibleDuplicateCandidates,
+  getAuthorityInsightsData,
   getAuthorityStatusCounts,
+  insertProofPhotoTx,
   updateComplaintAssignmentTx,
   updateComplaintStatusTx,
   type AuthorityComplaintUpdateDto,
+  type AuthorityInsightsDto,
   type AuthorityMapPinDto,
+  type AuthorityPhotoDto,
   type AuthorityQueueItemDto,
   type AuthoritySchemaStatus,
   type AuthorityStatusCounts,
@@ -22,8 +31,18 @@ import {
   type AuthorityListQueryDto,
   type DepartmentDefinition,
   type UpdateStatusDto,
+  type UploadProofPhotoDto,
 } from '../validators/authority.validator.js';
 import type { ComplaintCategoryId } from '../validators/citizen.validator.js';
+import {
+  buildCaseAdvice,
+  rankDuplicateHints,
+  type CaseAdvice,
+  type DuplicateHint,
+} from './caseIntelligence.service.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROOF_UPLOAD_DIR = path.resolve(__dirname, '../../uploads/proofs');
 
 const SCHEMA_CACHE_KEY = 'schema:authority_status';
 const SCHEMA_TTL_MS = 15_000;
@@ -252,6 +271,9 @@ export async function getAuthorityComplaintDetail(
 ): Promise<{
   complaint: AuthorityQueueItemDto;
   updates: AuthorityComplaintUpdateDto[];
+  photos: AuthorityPhotoDto[];
+  advice: CaseAdvice;
+  duplicates: DuplicateHint[];
 }> {
   const schema = await getSchemaStatus();
   if (!schema.complaintsReady) {
@@ -262,7 +284,11 @@ export async function getAuthorityComplaintDetail(
     );
   }
 
-  const result = await findAuthorityComplaintById(id, schema.updatesReady);
+  const result = await findAuthorityComplaintById(
+    id,
+    schema.updatesReady,
+    schema.photosReady,
+  );
   if (!result) {
     throw new AppError(404, 'COMPLAINT_NOT_FOUND', 'Complaint not found.');
   }
@@ -282,7 +308,44 @@ export async function getAuthorityComplaintDetail(
     }
   }
 
-  return result;
+  const advice = buildCaseAdvice({
+    title: result.complaint.title,
+    description: result.complaint.description,
+    formattedAddress: result.complaint.formattedAddress,
+    latitude: result.complaint.latitude,
+    longitude: result.complaint.longitude,
+    status: result.complaint.status,
+    createdAt: result.complaint.createdAt,
+  });
+
+  let duplicates: DuplicateHint[] = [];
+  if (
+    result.complaint.latitude !== null &&
+    result.complaint.longitude !== null
+  ) {
+    const candidates = await findPossibleDuplicateCandidates({
+      excludeId: result.complaint.id,
+      latitude: result.complaint.latitude,
+      longitude: result.complaint.longitude,
+      radiusMeters: 250,
+    });
+    duplicates = rankDuplicateHints(
+      {
+        title: result.complaint.title,
+        description: result.complaint.description,
+        category: result.complaint.category,
+      },
+      candidates,
+    );
+  }
+
+  return {
+    complaint: result.complaint,
+    updates: result.updates,
+    photos: result.photos,
+    advice,
+    duplicates,
+  };
 }
 
 export async function changeComplaintStatus(
@@ -337,9 +400,12 @@ export async function assignOrTransferComplaint(
   const targetDept = dto.departmentId
     ? findDepartmentById(dto.departmentId)
     : null;
-  const note =
-    dto.note ??
-    (targetDept ? `Transferred to ${targetDept.name}.` : null);
+  const noteParts: string[] = [];
+  if (dto.note) noteParts.push(dto.note);
+  if (dto.assignedTo) noteParts.push(`Assigned to: ${dto.assignedTo}.`);
+  if (dto.priority) noteParts.push(`Priority set to ${dto.priority}.`);
+  if (targetDept) noteParts.push(`Department: ${targetDept.name}.`);
+  const note = noteParts.length > 0 ? noteParts.join(' ') : null;
 
   const updated = await updateComplaintAssignmentTx({
     id,
@@ -357,4 +423,88 @@ export async function assignOrTransferComplaint(
   appCache.invalidatePrefix('authority:counts:');
   appCache.invalidatePrefix('citizen:counts:');
   return updated;
+}
+
+export async function getAuthorityInsights(
+  userId: string,
+  requestedDepartmentId: string | null,
+): Promise<{
+  schemaReady: boolean;
+  assignedDepartment: DepartmentDefinition | null;
+  insights: AuthorityInsightsDto | null;
+}> {
+  const schema = await getSchemaStatus();
+  const boundDeptId = await findOfficerDepartmentId(
+    userId,
+    schema.officerProfilesReady,
+  );
+  const assignedDepartment = boundDeptId
+    ? findDepartmentById(boundDeptId)
+    : null;
+  assertOfficerDepartmentAccess(assignedDepartment, requestedDepartmentId);
+
+  if (!schema.complaintsReady) {
+    return { schemaReady: false, assignedDepartment, insights: null };
+  }
+
+  const categories = resolveScopeCategories(
+    assignedDepartment,
+    requestedDepartmentId,
+  );
+  const insights = await getAuthorityInsightsData(categories);
+  return { schemaReady: true, assignedDepartment, insights };
+}
+
+export async function uploadResolutionProofPhoto(
+  userId: string,
+  id: string,
+  dto: UploadProofPhotoDto,
+): Promise<AuthorityPhotoDto> {
+  const schema = await getSchemaStatus();
+  if (!schema.complaintsReady) {
+    throw new AppError(
+      503,
+      'COMPLAINTS_SCHEMA_MISSING',
+      'Complaint records are not connected yet.',
+    );
+  }
+  if (!schema.photosReady) {
+    throw new AppError(
+      503,
+      'PHOTOS_SCHEMA_MISSING',
+      'Photo storage table (complaint_photos) is not created yet.',
+    );
+  }
+
+  await getAuthorityComplaintDetail(userId, id);
+
+  const match = dto.dataUrl.match(
+    /^data:image\/(jpeg|jpg|png|webp);base64,(.+)$/,
+  );
+  if (!match) {
+    throw new AppError(400, 'INVALID_IMAGE', 'Unsupported image format.');
+  }
+  const ext = match[1] === 'jpeg' ? 'jpg' : match[1]!;
+  const buffer = Buffer.from(match[2]!, 'base64');
+  if (buffer.length > 5 * 1024 * 1024) {
+    throw new AppError(
+      400,
+      'IMAGE_TOO_LARGE',
+      'Proof photo must be 5 MB or smaller.',
+    );
+  }
+
+  await fs.mkdir(PROOF_UPLOAD_DIR, { recursive: true });
+  const safeName = `${Date.now()}-${crypto.randomUUID()}.${ext}`;
+  const fullPath = path.join(PROOF_UPLOAD_DIR, safeName);
+  await fs.writeFile(fullPath, buffer);
+
+  return insertProofPhotoTx({
+    complaintId: id,
+    officerId: userId,
+    imageUrl: `/api/uploads/proofs/${safeName}`,
+    note: dto.note,
+    photosReady: schema.photosReady,
+    updatesReady: schema.updatesReady,
+  });
 }

@@ -118,6 +118,8 @@ export interface AuthorityListQueryDto {
   priority: ComplaintPriority | null;
   departmentId: string | null;
   search: string;
+  fromDate: string | null;
+  toDate: string | null;
   page: number;
   limit: number;
 }
@@ -130,6 +132,13 @@ export interface UpdateStatusDto {
 export interface AssignComplaintDto {
   priority: ComplaintPriority | null;
   departmentId: string | null;
+  assignedTo: string | null;
+  note: string | null;
+}
+
+export interface UploadProofPhotoDto {
+  fileName: string;
+  dataUrl: string;
   note: string | null;
 }
 
@@ -147,6 +156,15 @@ function parsePositiveInt(
   return Math.min(Math.floor(num), max);
 }
 
+function parseIsoDateOnly(raw: unknown): string | null {
+  const val = cleanText(raw);
+  if (!val) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+    throw new AppError(400, 'INVALID_DATE', 'Dates must use YYYY-MM-DD format.');
+  }
+  return val;
+}
+
 export function validateAuthorityListQuery(
   query: Record<string, unknown>,
 ): AuthorityListQueryDto {
@@ -155,6 +173,8 @@ export function validateAuthorityListQuery(
   const rawPriority = cleanText(query.priority).toLowerCase();
   const rawDepartment = cleanText(query.department).toLowerCase();
   const search = cleanText(query.search).slice(0, 120);
+  const fromDate = parseIsoDateOnly(query.fromDate);
+  const toDate = parseIsoDateOnly(query.toDate);
 
   if (rawStatus && rawStatus !== 'all' && !STATUS_SET.has(rawStatus)) {
     throw new AppError(400, 'INVALID_STATUS', 'Unknown status filter.');
@@ -187,6 +207,8 @@ export function validateAuthorityListQuery(
     departmentId:
       rawDepartment && rawDepartment !== 'all' ? rawDepartment : null,
     search,
+    fromDate,
+    toDate,
     page: parsePositiveInt(query.page, 1, 1000),
     limit: parsePositiveInt(query.limit, 20, 50),
   };
@@ -236,6 +258,7 @@ export function validateAssignComplaintBody(body: unknown): AssignComplaintDto {
   const data = body as Record<string, unknown>;
   const rawPriority = cleanText(data.priority).toLowerCase();
   const rawDept = cleanText(data.departmentId).toLowerCase();
+  const assignedTo = cleanText(data.assignedTo).slice(0, 120);
   const note = cleanText(data.note).slice(0, 1000);
 
   if (rawPriority && !PRIORITY_SET.has(rawPriority)) {
@@ -252,17 +275,52 @@ export function validateAssignComplaintBody(body: unknown): AssignComplaintDto {
       'Please choose a valid government department.',
     );
   }
-  if (!rawPriority && !rawDept) {
+  if (!rawPriority && !rawDept && !assignedTo) {
     throw new AppError(
       400,
       'NOTHING_TO_UPDATE',
-      'Choose a priority level or a department to update.',
+      'Choose a priority, department, or field team name to save.',
     );
   }
 
   return {
     priority: rawPriority ? (rawPriority as ComplaintPriority) : null,
     departmentId: rawDept || null,
+    assignedTo: assignedTo || null,
+    note: note.length > 0 ? note : null,
+  };
+}
+
+export function validateUploadProofBody(body: unknown): UploadProofPhotoDto {
+  if (!body || typeof body !== 'object') {
+    throw new AppError(400, 'INVALID_BODY', 'Request body must be JSON.');
+  }
+  const data = body as Record<string, unknown>;
+  const fileName = cleanText(data.fileName).slice(0, 140) || 'proof.jpg';
+  const dataUrl = typeof data.dataUrl === 'string' ? data.dataUrl.trim() : '';
+  const note = cleanText(data.note).slice(0, 1000);
+
+  if (
+    !/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)
+  ) {
+    throw new AppError(
+      400,
+      'INVALID_IMAGE',
+      'Upload a valid JPG, PNG, or WebP photo.',
+    );
+  }
+  // 5 MB binary ~= 6.7M base64 chars
+  if (dataUrl.length > 7_000_000) {
+    throw new AppError(
+      400,
+      'IMAGE_TOO_LARGE',
+      'Proof photo must be 5 MB or smaller.',
+    );
+  }
+
+  return {
+    fileName,
+    dataUrl,
     note: note.length > 0 ? note : null,
   };
 }

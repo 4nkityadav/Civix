@@ -107,9 +107,60 @@ export interface AuthorityComplaintUpdate {
   createdAt: string;
 }
 
+export interface AuthorityPhoto {
+  id: string;
+  imageUrl: string;
+  kind: 'citizen' | 'resolution_proof' | string;
+  uploadedAt: string;
+}
+
+export interface CaseAdvice {
+  suggestedPriority: 'low' | 'normal' | 'high';
+  reasons: string[];
+  brief: {
+    issue: string;
+    locationText: string;
+    ageDays: number;
+    recommendedStep: string;
+  };
+}
+
+export interface DuplicateHint {
+  id: string;
+  title: string;
+  status: string;
+  category: string;
+  distanceMeters: number;
+  similarityPercent: number;
+  reasons: string[];
+  createdAt: string;
+}
+
+export interface AuthorityInsights {
+  total: number;
+  openCount: number;
+  resolvedCount: number;
+  resolutionRatePercent: number;
+  avgResolutionHours: number | null;
+  byCategory: Array<{ category: string; count: number }>;
+  oldestPending: Array<{
+    id: string;
+    title: string;
+    category: string;
+    status: string;
+    priority: string | null;
+    formattedAddress: string | null;
+    createdAt: string;
+  }>;
+  topHotspots: Array<{ area: string; count: number }>;
+}
+
 export interface AuthorityComplaintDetail {
   complaint: AuthorityQueueItem;
   updates: AuthorityComplaintUpdate[];
+  photos: AuthorityPhoto[];
+  advice: CaseAdvice;
+  duplicates: DuplicateHint[];
 }
 
 export interface AuthorityListResponse {

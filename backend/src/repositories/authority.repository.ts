@@ -11,7 +11,34 @@ import type {
 export interface AuthoritySchemaStatus {
   complaintsReady: boolean;
   updatesReady: boolean;
+  photosReady: boolean;
   officerProfilesReady: boolean;
+}
+
+export interface AuthorityPhotoDto {
+  id: string;
+  imageUrl: string;
+  kind: string;
+  uploadedAt: string;
+}
+
+export interface AuthorityInsightsDto {
+  total: number;
+  openCount: number;
+  resolvedCount: number;
+  resolutionRatePercent: number;
+  avgResolutionHours: number | null;
+  byCategory: Array<{ category: string; count: number }>;
+  oldestPending: Array<{
+    id: string;
+    title: string;
+    category: ComplaintCategoryId;
+    status: ComplaintStatus;
+    priority: string | null;
+    formattedAddress: string | null;
+    createdAt: string;
+  }>;
+  topHotspots: Array<{ area: string; count: number }>;
 }
 
 export interface AuthorityStatusCounts {
@@ -97,6 +124,7 @@ export async function checkAuthoritySchemaStatus(): Promise<AuthoritySchemaStatu
     return {
       complaintsReady: false,
       updatesReady: false,
+      photosReady: false,
       officerProfilesReady: false,
     };
   }
@@ -105,12 +133,14 @@ export async function checkAuthoritySchemaStatus(): Promise<AuthoritySchemaStatu
     complaints_tbl: string | null;
     locations_tbl: string | null;
     updates_tbl: string | null;
+    photos_tbl: string | null;
     officers_tbl: string | null;
   }>(`
     SELECT
       to_regclass('public.complaints')::text AS complaints_tbl,
       to_regclass('public.complaint_locations')::text AS locations_tbl,
       to_regclass('public.complaint_updates')::text AS updates_tbl,
+      to_regclass('public.complaint_photos')::text AS photos_tbl,
       to_regclass('public.officer_profiles')::text AS officers_tbl;
   `);
 
@@ -118,6 +148,7 @@ export async function checkAuthoritySchemaStatus(): Promise<AuthoritySchemaStatu
   return {
     complaintsReady: Boolean(row?.complaints_tbl && row?.locations_tbl),
     updatesReady: Boolean(row?.updates_tbl),
+    photosReady: Boolean(row?.photos_tbl),
     officerProfilesReady: Boolean(row?.officers_tbl),
   };
 }
@@ -229,6 +260,14 @@ export async function findAuthorityComplaints(
     conditions.push(
       `(c.title ILIKE $${params.length} OR c.description ILIKE $${params.length} OR COALESCE(l.formatted_address, '') ILIKE $${params.length})`,
     );
+  }
+  if (query.fromDate) {
+    params.push(query.fromDate);
+    conditions.push(`c.created_at >= $${params.length}::date`);
+  }
+  if (query.toDate) {
+    params.push(query.toDate);
+    conditions.push(`c.created_at < ($${params.length}::date + INTERVAL '1 day')`);
   }
 
   const whereClause =
@@ -342,9 +381,11 @@ export async function findAuthorityMapPins(
 export async function findAuthorityComplaintById(
   id: string,
   updatesReady: boolean,
+  photosReady: boolean,
 ): Promise<{
   complaint: AuthorityQueueItemDto;
   updates: AuthorityComplaintUpdateDto[];
+  photos: AuthorityPhotoDto[];
 } | null> {
   if (!pool) {
     throw new Error('Database pool is not initialized.');
@@ -407,7 +448,285 @@ export async function findAuthorityComplaintById(
     }));
   }
 
-  return { complaint: mapQueueItem(row), updates };
+  let photos: AuthorityPhotoDto[] = [];
+  if (photosReady) {
+    const photoRes = await pool.query<{
+      id: string;
+      image_url: string;
+      uploaded_at: Date;
+    }>(
+      `
+        SELECT id, image_url, uploaded_at
+        FROM complaint_photos
+        WHERE complaint_id = $1
+        ORDER BY uploaded_at ASC;
+      `,
+      [id],
+    );
+    photos = photoRes.rows.map((p) => ({
+      id: p.id,
+      imageUrl: p.image_url,
+      kind: p.image_url.includes('/proofs/') ? 'resolution_proof' : 'citizen',
+      uploadedAt: p.uploaded_at.toISOString(),
+    }));
+  }
+
+  return { complaint: mapQueueItem(row), updates, photos };
+}
+
+export async function findPossibleDuplicateCandidates(params: {
+  excludeId: string;
+  latitude: number;
+  longitude: number;
+  radiusMeters?: number;
+}): Promise<
+  Array<{
+    id: string;
+    title: string;
+    description: string;
+    category: ComplaintCategoryId;
+    status: string;
+    distanceMeters: number;
+    createdAt: string;
+  }>
+> {
+  if (!pool) return [];
+  const radius = params.radiusMeters ?? 250;
+
+  const result = await pool.query<{
+    id: string;
+    title: string;
+    description: string;
+    category: ComplaintCategoryId;
+    status: string;
+    distance_meters: number;
+    created_at: Date;
+  }>(
+    `
+      SELECT *
+      FROM (
+        SELECT
+          c.id,
+          c.title,
+          c.description,
+          c.category,
+          c.status,
+          c.created_at,
+          (
+            6371000 * ACOS(
+              LEAST(1.0, GREATEST(-1.0,
+                COS(RADIANS($2)) * COS(RADIANS(l.latitude)) *
+                COS(RADIANS(l.longitude) - RADIANS($3)) +
+                SIN(RADIANS($2)) * SIN(RADIANS(l.latitude))
+              ))
+            )
+          )::double precision AS distance_meters
+        FROM complaints c
+        INNER JOIN complaint_locations l ON l.complaint_id = c.id
+        WHERE c.id <> $1
+      ) AS nearby
+      WHERE nearby.distance_meters <= $4
+      ORDER BY nearby.distance_meters ASC
+      LIMIT 12;
+    `,
+    [params.excludeId, params.latitude, params.longitude, radius],
+  );
+
+  return result.rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    description: r.description,
+    category: r.category,
+    status: r.status,
+    distanceMeters: Number(r.distance_meters),
+    createdAt: r.created_at.toISOString(),
+  }));
+}
+
+export async function insertProofPhotoTx(params: {
+  complaintId: string;
+  officerId: string;
+  imageUrl: string;
+  note: string | null;
+  photosReady: boolean;
+  updatesReady: boolean;
+}): Promise<AuthorityPhotoDto> {
+  if (!pool) {
+    throw new Error('Database pool is not initialized.');
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    let photo: AuthorityPhotoDto = {
+      id: `local-${Date.now()}`,
+      imageUrl: params.imageUrl,
+      kind: 'resolution_proof',
+      uploadedAt: new Date().toISOString(),
+    };
+
+    if (params.photosReady) {
+      const ins = await client.query<{
+        id: string;
+        image_url: string;
+        uploaded_at: Date;
+      }>(
+        `
+          INSERT INTO complaint_photos (complaint_id, image_url, uploaded_at)
+          VALUES ($1, $2, NOW())
+          RETURNING id, image_url, uploaded_at;
+        `,
+        [params.complaintId, params.imageUrl],
+      );
+      const r = ins.rows[0]!;
+      photo = {
+        id: r.id,
+        imageUrl: r.image_url,
+        kind: 'resolution_proof',
+        uploadedAt: r.uploaded_at.toISOString(),
+      };
+    }
+
+    if (params.updatesReady) {
+      const cur = await client.query<{ status: string }>(
+        'SELECT status FROM complaints WHERE id = $1 LIMIT 1;',
+        [params.complaintId],
+      );
+      const status = cur.rows[0]?.status ?? 'in_progress';
+      await client.query(
+        `
+          INSERT INTO complaint_updates (complaint_id, updated_by, status, note)
+          VALUES ($1, $2, $3, $4);
+        `,
+        [
+          params.complaintId,
+          params.officerId,
+          status,
+          params.note ?? 'Uploaded after-work proof photo.',
+        ],
+      );
+    }
+
+    await client.query('COMMIT');
+    return photo;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getAuthorityInsightsData(
+  allowedCategories: ComplaintCategoryId[] | null,
+): Promise<AuthorityInsightsDto> {
+  if (!pool) {
+    throw new Error('Database pool is not initialized.');
+  }
+
+  const params: unknown[] = [];
+  let whereSql = '';
+  if (allowedCategories && allowedCategories.length > 0) {
+    params.push(allowedCategories);
+    whereSql = 'WHERE c.category = ANY($1::text[])';
+  }
+
+  const [totalsRes, catRes, avgRes, oldestRes, hotspotRes] = await Promise.all([
+    pool.query<{ total: number; resolved: number }>(
+      `
+        SELECT
+          COUNT(*)::int AS total,
+          COUNT(*) FILTER (WHERE c.status = 'resolved')::int AS resolved
+        FROM complaints c
+        ${whereSql};
+      `,
+      params,
+    ),
+    pool.query<{ category: string; count: number }>(
+      `
+        SELECT c.category, COUNT(*)::int AS count
+        FROM complaints c
+        ${whereSql}
+        GROUP BY c.category
+        ORDER BY count DESC;
+      `,
+      params,
+    ),
+    pool.query<{ avg_hours: number | null }>(
+      `
+        SELECT AVG(EXTRACT(EPOCH FROM (c.updated_at - c.created_at)) / 3600.0)::double precision AS avg_hours
+        FROM complaints c
+        ${whereSql ? `${whereSql} AND` : 'WHERE'} c.status = 'resolved';
+      `,
+      params,
+    ),
+    pool.query<{
+      id: string;
+      title: string;
+      category: ComplaintCategoryId;
+      status: ComplaintStatus;
+      priority: string | null;
+      formatted_address: string | null;
+      created_at: Date;
+    }>(
+      `
+        SELECT
+          c.id,
+          c.title,
+          c.category,
+          c.status,
+          c.priority,
+          l.formatted_address,
+          c.created_at
+        FROM complaints c
+        LEFT JOIN complaint_locations l ON l.complaint_id = c.id
+        ${whereSql ? `${whereSql} AND` : 'WHERE'} c.status NOT IN ('resolved', 'rejected')
+        ORDER BY c.created_at ASC
+        LIMIT 5;
+      `,
+      params,
+    ),
+    pool.query<{ area: string; count: number }>(
+      `
+        SELECT COALESCE(NULLIF(TRIM(l.formatted_address), ''), 'Pinned Location') AS area, COUNT(*)::int AS count
+        FROM complaints c
+        LEFT JOIN complaint_locations l ON l.complaint_id = c.id
+        ${whereSql}
+        GROUP BY area
+        ORDER BY count DESC
+        LIMIT 5;
+      `,
+      params,
+    ),
+  ]);
+
+  const total = totalsRes.rows[0]?.total ?? 0;
+  const resolvedCount = totalsRes.rows[0]?.resolved ?? 0;
+  const openCount = Math.max(0, total - resolvedCount);
+  const rawAvg = avgRes.rows[0]?.avg_hours;
+
+  return {
+    total,
+    openCount,
+    resolvedCount,
+    resolutionRatePercent:
+      total > 0 ? Math.round((resolvedCount / total) * 100) : 0,
+    avgResolutionHours:
+      rawAvg !== null && rawAvg !== undefined && Number.isFinite(rawAvg)
+        ? Math.round(rawAvg * 10) / 10
+        : null,
+    byCategory: catRes.rows,
+    oldestPending: oldestRes.rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      category: r.category,
+      status: r.status,
+      priority: r.priority,
+      formattedAddress: r.formatted_address,
+      createdAt: r.created_at.toISOString(),
+    })),
+    topHotspots: hotspotRes.rows,
+  };
 }
 
 export async function updateComplaintStatusTx(params: {

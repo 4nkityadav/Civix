@@ -4,6 +4,7 @@ import { suggestComplaintCategory } from '../services/categoryClassifier.service
 import {
   createCitizenComplaint,
   getCategories,
+  getCitizenComplaintUpdates,
   getCitizenOverview,
   listCitizenComplaints,
   searchNearbyComplaints,
@@ -121,5 +122,17 @@ export async function handleReverseGeocode(
   res.json({
     ok: true,
     data: result,
+  });
+}
+
+export async function handleGetCitizenComplaintUpdates(
+  req: AuthenticatedRequest,
+  res: Response,
+): Promise<void> {
+  const rawId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+  const data = await getCitizenComplaintUpdates(req.user!.id, rawId);
+  res.json({
+    ok: true,
+    data,
   });
 }

@@ -1,10 +1,13 @@
 import { AppError } from '../errors/AppError.js';
 import {
   checkComplaintsSchemaReady,
+  findCitizenComplaintUpdates,
   findComplaintsByUserId,
   findNearbyPublicComplaints,
   getCitizenStatusCounts,
   insertComplaintWithLocation,
+  type CitizenComplaintPhotoDto,
+  type CitizenComplaintUpdateDto,
   type CitizenStatusCounts,
   type ComplaintSummaryDto,
   type NearbyComplaintDto,
@@ -127,4 +130,22 @@ export async function searchNearbyComplaints(
 
   const items = await findNearbyPublicComplaints(query);
   return { schemaReady: true, items };
+}
+
+export async function getCitizenComplaintUpdates(
+  userId: string,
+  complaintId: string,
+): Promise<{
+  updates: CitizenComplaintUpdateDto[];
+  photos: CitizenComplaintPhotoDto[];
+}> {
+  const schemaReady = await isSchemaReady();
+  if (!schemaReady) {
+    return { updates: [], photos: [] };
+  }
+  const result = await findCitizenComplaintUpdates(userId, complaintId);
+  if (!result.found) {
+    throw new AppError(404, 'COMPLAINT_NOT_FOUND', 'Complaint not found.');
+  }
+  return { updates: result.updates, photos: result.photos };
 }

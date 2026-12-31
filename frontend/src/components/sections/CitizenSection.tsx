@@ -3,6 +3,7 @@ import {
   ApiRequestError,
   fetchCitizenCategories,
   fetchCitizenComplaints,
+  fetchCitizenComplaintUpdates,
   fetchCitizenOverview,
   fetchNearbyComplaints,
   searchAddressPlaces,
@@ -11,6 +12,7 @@ import {
 } from '../../services/authApi';
 import type {
   CategorySuggestion,
+  AuthorityPhoto,
   CitizenOverview,
   ComplaintCategory,
   ComplaintSummary,
@@ -146,6 +148,55 @@ export function CitizenSection({
   );
   const [reportsLoading, setReportsLoading] = useState(false);
   const [reportsError, setReportsError] = useState<string | null>(null);
+  const [expandedReportId, setExpandedReportId] = useState<string | null>(null);
+  const [updatesCache, setUpdatesCache] = useState<
+    Record<
+      string,
+      {
+        loading: boolean;
+        updates: Array<{
+          id: string;
+          status: string;
+          note: string | null;
+          updatedByName: string | null;
+          createdAt: string;
+        }>;
+        photos: AuthorityPhoto[];
+      }
+    >
+  >({});
+
+  const toggleReportUpdates = async (reportId: string) => {
+    if (expandedReportId === reportId) {
+      setExpandedReportId(null);
+      return;
+    }
+    setExpandedReportId(reportId);
+    setUpdatesCache((prev) => ({
+      ...prev,
+      [reportId]: {
+        loading: true,
+        updates: prev[reportId]?.updates ?? [],
+        photos: prev[reportId]?.photos ?? [],
+      },
+    }));
+    try {
+      const data = await fetchCitizenComplaintUpdates(reportId);
+      setUpdatesCache((prev) => ({
+        ...prev,
+        [reportId]: {
+          loading: false,
+          updates: data.updates,
+          photos: data.photos,
+        },
+      }));
+    } catch {
+      setUpdatesCache((prev) => ({
+        ...prev,
+        [reportId]: { loading: false, updates: [], photos: [] },
+      }));
+    }
+  };
 
   // Nearby Issues state
   const [nearbyPlaceQuery, setNearbyPlaceQuery] = useState('');
@@ -1150,7 +1201,86 @@ export function CitizenSection({
                         dateStyle: 'medium',
                       })}
                     </span>
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => void toggleReportUpdates(item.id)}
+                    >
+                      {expandedReportId === item.id
+                        ? 'Hide updates'
+                        : 'View officer updates →'}
+                    </button>
                   </div>
+
+                  {expandedReportId === item.id && (
+                    <div className="citizen-updates-box">
+                      {updatesCache[item.id]?.loading ? (
+                        <p className="form-hint">Loading updates...</p>
+                      ) : (updatesCache[item.id]?.updates.length ?? 0) === 0 &&
+                        (updatesCache[item.id]?.photos.length ?? 0) === 0 ? (
+                        <p className="form-hint">
+                          No officer updates posted yet. Check back after the
+                          assigned department reviews your report.
+                        </p>
+                      ) : (
+                        <>
+                          {updatesCache[item.id]!.updates.length > 0 && (
+                            <ul className="timeline-list">
+                              {updatesCache[item.id]!.updates.map((u) => (
+                                <li key={u.id} className="timeline-item">
+                                  <div className="timeline-item__head">
+                                    <strong>
+                                      {formatStatusLabel(u.status)}
+                                    </strong>
+                                    <span className="form-hint">
+                                      {u.updatedByName ?? 'Department Officer'}{' '}
+                                      ·{' '}
+                                      {new Date(u.createdAt).toLocaleString(
+                                        undefined,
+                                        {
+                                          dateStyle: 'medium',
+                                          timeStyle: 'short',
+                                        },
+                                      )}
+                                    </span>
+                                  </div>
+                                  {u.note && <p>{u.note}</p>}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {updatesCache[item.id]!.photos.some(
+                            (p) => p.kind === 'resolution_proof',
+                          ) && (
+                            <div className="citizen-proof-block">
+                              <span className="detail-label">
+                                After-Work Proof Photos
+                              </span>
+                              <div className="photo-preview-grid">
+                                {updatesCache[item.id]!.photos
+                                  .filter((p) => p.kind === 'resolution_proof')
+                                  .map((p) => (
+                                    <a
+                                      key={p.id}
+                                      href={p.imageUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="photo-preview-card"
+                                    >
+                                      <img
+                                        src={p.imageUrl}
+                                        alt="Resolution proof from department"
+                                        className="photo-preview-img"
+                                      />
+                                    </a>
+                                  ))}
+                              </div>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  )}
                 </article>
               ))}
             </div>
