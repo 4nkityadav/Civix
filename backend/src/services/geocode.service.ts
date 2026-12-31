@@ -9,7 +9,7 @@ export interface GeocodePlace {
 
 const SEARCH_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const REVERSE_TTL_MS = 15 * 60 * 1000; // 15 minutes
-const USER_AGENT = 'CivicPulse/1.0 (local civic reporting portal)';
+const USER_AGENT = 'BETTERBLOCK/1.0 (local civic reporting portal)';
 
 interface NominatimSearchItem {
   place_id?: number | string;
@@ -92,7 +92,7 @@ export async function searchAddressPlaces(
 /**
  * Reverse geocodes a coordinate pair to a readable address.
  * Never throws if upstream fails — returns null so the citizen keeps their
- * selected coordinates cleanly (per CivicPulse spec).
+ * selected coordinates cleanly (per BETTERBLOCK spec).
  */
 export async function reverseGeocodePoint(
   latitude: number,

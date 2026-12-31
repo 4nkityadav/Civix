@@ -3,10 +3,7 @@ import express from 'express';
 import session from 'express-session';
 import helmet from 'helmet';
 import { env } from './config/env.js';
-import {
-  errorHandler,
-  notFoundHandler,
-} from './middleware/errorHandler.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { createRateLimiter } from './middleware/rateLimit.js';
 import { requestContext } from './middleware/requestContext.js';
 import {
@@ -15,6 +12,7 @@ import {
   type AuthenticatedRequest,
 } from './middleware/requireAuth.js';
 import { authRouter, SESSION_COOKIE_NAME } from './routes/auth.js';
+import { authorityRouter } from './routes/authority.routes.js';
 import { citizenRouter } from './routes/citizen.routes.js';
 import { checkDatabaseConnection, getRoleCounts } from './services/db.js';
 
@@ -64,7 +62,7 @@ app.get('/api/health', async (_req, res) => {
     : false;
   res.json({
     ok: true,
-    service: 'civicpulse-backend',
+    service: 'betterblock-backend',
     googleConfigured: env.googleConfigured,
     databaseConfigured: env.databaseConfigured,
     databaseConnected,
@@ -76,19 +74,8 @@ app.use('/api/auth', authRouter);
 // Citizen portal layered API (Router -> Middleware -> Controller -> Service -> Repository)
 app.use('/api/citizen', citizenRouter);
 
-// Authority portal section (strictly role === 'staff')
-app.get(
-  '/api/authority/overview',
-  requireAuth,
-  requireRole('staff'),
-  (req: AuthenticatedRequest, res) => {
-    res.json({
-      section: 'authority',
-      message: `Authority portal access verified for ${req.user?.name}.`,
-      complaintsModuleReady: false,
-    });
-  },
-);
+// Authority portal layered API (strictly role === 'staff')
+app.use('/api/authority', authorityRouter);
 
 // Admin maintenance section (strictly role === 'admin')
 app.get(
@@ -118,23 +105,23 @@ app.use('/api', notFoundHandler);
 app.use(errorHandler);
 
 app.listen(env.port, () => {
-  console.log(`[civicpulse-backend] Listening on http://localhost:${env.port}`);
+  console.log(`[betterblock-backend] Listening on http://localhost:${env.port}`);
   if (!env.googleConfigured) {
     console.warn(
-      '[civicpulse-backend] GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set in backend/.env yet.',
+      '[betterblock-backend] GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set in backend/.env yet.',
     );
   }
   if (!env.databaseConfigured) {
     console.warn(
-      '[civicpulse-backend] DATABASE_URL not set in backend/.env yet.',
+      '[betterblock-backend] DATABASE_URL not set in backend/.env yet.',
     );
   }
   if (!env.sessionSecretConfigured) {
     console.warn(
-      '[civicpulse-backend] Using ephemeral dev SESSION_SECRET. Set SESSION_SECRET in backend/.env for persistent logins.',
+      '[betterblock-backend] Using ephemeral dev SESSION_SECRET. Set SESSION_SECRET in backend/.env for persistent logins.',
     );
   }
   console.log(
-    `[civicpulse-backend] Google redirect URI: ${env.googleRedirectUri}`,
+    `[betterblock-backend] Google redirect URI: ${env.googleRedirectUri}`,
   );
 });

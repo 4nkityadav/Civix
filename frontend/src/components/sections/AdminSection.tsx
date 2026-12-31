@@ -38,7 +38,7 @@ export function AdminSection({ user, onLogout }: AdminSectionProps) {
       sectionTitle="Admin Console"
       roleTag="Admin"
       heading={overview?.message ?? `Welcome, ${user.name}`}
-      subtitle="Manage CivicPulse accounts, site status, and overall maintenance."
+      subtitle="Manage BETTERBLOCK accounts, site status, and overall maintenance."
       onLogout={onLogout}
     >
       {error && (

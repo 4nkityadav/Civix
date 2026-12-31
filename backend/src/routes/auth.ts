@@ -13,7 +13,7 @@ import type { SectionName, UserRole } from '../types/session.js';
 
 const router = Router();
 const OAUTH_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
-const SESSION_COOKIE_NAME = 'civicpulse.sid';
+const SESSION_COOKIE_NAME = 'betterblock.sid';
 
 const VALID_ROLES = new Set<UserRole>(['citizen', 'staff', 'admin']);
 
@@ -103,14 +103,20 @@ router.get('/google', async (req: Request, res: Response) => {
 
     req.session.save((err) => {
       if (err) {
-        console.error('[auth] Failed to save OAuth session state:', err.message);
+        console.error(
+          '[auth] Failed to save OAuth session state:',
+          err.message,
+        );
         redirectWithError(res, 'session_error');
         return;
       }
       res.redirect(authReq.url);
     });
   } catch (err) {
-    console.error('[auth] Failed to start Google OAuth:', (err as Error).message);
+    console.error(
+      '[auth] Failed to start Google OAuth:',
+      (err as Error).message,
+    );
     redirectWithError(res, 'oauth_start_failed');
   }
 });

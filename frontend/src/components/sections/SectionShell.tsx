@@ -165,7 +165,12 @@ export function SectionShell({
             disabled={loggingOut}
             aria-busy={loggingOut}
           >
-            {loggingOut && <span className="btn-spinner btn-spinner--dark" aria-hidden="true" />}
+            {loggingOut && (
+              <span
+                className="btn-spinner btn-spinner--dark"
+                aria-hidden="true"
+              />
+            )}
             <span>{loggingOut ? 'Signing out...' : 'Sign out'}</span>
           </button>
         </div>
@@ -288,7 +293,11 @@ export function SectionShell({
           </section>
 
           {error && (
-            <div className="alert-box" role="alert" style={{ marginBottom: 20 }}>
+            <div
+              className="alert-box"
+              role="alert"
+              style={{ marginBottom: 20 }}
+            >
               {error}
             </div>
           )}

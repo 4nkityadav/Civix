@@ -61,11 +61,7 @@ export function TabPillGlide({
   };
 
   return (
-    <div
-      className="cp-tabs"
-      role="tablist"
-      aria-label={ariaLabel}
-    >
+    <div className="cp-tabs" role="tablist" aria-label={ariaLabel}>
       <span
         className="cp-tabs__pill"
         aria-hidden="true"

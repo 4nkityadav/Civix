@@ -24,10 +24,16 @@ export const COMPLAINT_STATUSES = [
 
 export type ComplaintStatus = (typeof COMPLAINT_STATUSES)[number];
 
-export const LOCATION_SOURCES = ['current_location', 'search', 'map_pin'] as const;
+export const LOCATION_SOURCES = [
+  'current_location',
+  'search',
+  'map_pin',
+] as const;
 export type LocationSource = (typeof LOCATION_SOURCES)[number];
 
-const VALID_CATEGORY_SET = new Set<string>(COMPLAINT_CATEGORIES.map((c) => c.id));
+const VALID_CATEGORY_SET = new Set<string>(
+  COMPLAINT_CATEGORIES.map((c) => c.id),
+);
 const VALID_STATUS_SET = new Set<string>(COMPLAINT_STATUSES);
 const VALID_SOURCE_SET = new Set<string>(LOCATION_SOURCES);
 
@@ -78,7 +84,11 @@ function parseFiniteNumber(raw: unknown): number | null {
  */
 export function validateCreateComplaint(body: unknown): CreateComplaintDto {
   if (!body || typeof body !== 'object') {
-    throw new AppError(400, 'INVALID_BODY', 'Request body must be a JSON object.');
+    throw new AppError(
+      400,
+      'INVALID_BODY',
+      'Request body must be a JSON object.',
+    );
   }
 
   const input = body as Record<string, unknown>;
@@ -179,7 +189,11 @@ export function validateListComplaintsQuery(
   let status: ComplaintStatus | null = null;
   if (statusRaw && statusRaw !== 'all') {
     if (!VALID_STATUS_SET.has(statusRaw)) {
-      throw new AppError(400, 'VALIDATION_ERROR', 'Invalid complaint status filter.');
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'Invalid complaint status filter.',
+      );
     }
     status = statusRaw as ComplaintStatus;
   }
@@ -187,7 +201,11 @@ export function validateListComplaintsQuery(
   let category: ComplaintCategoryId | null = null;
   if (categoryRaw && categoryRaw !== 'all') {
     if (!VALID_CATEGORY_SET.has(categoryRaw)) {
-      throw new AppError(400, 'VALIDATION_ERROR', 'Invalid complaint category filter.');
+      throw new AppError(
+        400,
+        'VALIDATION_ERROR',
+        'Invalid complaint category filter.',
+      );
     }
     category = categoryRaw as ComplaintCategoryId;
   }
@@ -212,10 +230,18 @@ export function validateNearbyQuery(
   const limitRaw = parseFiniteNumber(query.limit) ?? 20;
 
   if (latitude === null || latitude < -90 || latitude > 90) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'Valid latitude (-90 to 90) is required.');
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Valid latitude (-90 to 90) is required.',
+    );
   }
   if (longitude === null || longitude < -180 || longitude > 180) {
-    throw new AppError(400, 'VALIDATION_ERROR', 'Valid longitude (-180 to 180) is required.');
+    throw new AppError(
+      400,
+      'VALIDATION_ERROR',
+      'Valid longitude (-180 to 180) is required.',
+    );
   }
 
   return {
@@ -250,7 +276,9 @@ export function validateSuggestCategoryBody(body: unknown): {
   return { title, description };
 }
 
-export function validateGeocodeSearchQuery(query: Record<string, unknown>): string {
+export function validateGeocodeSearchQuery(
+  query: Record<string, unknown>,
+): string {
   const q = cleanText(query.q);
   if (q.length < 2 || q.length > 160) {
     throw new AppError(

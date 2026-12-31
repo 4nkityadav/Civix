@@ -28,7 +28,10 @@ export async function requireAuth(
     req.user = user;
     next();
   } catch (err) {
-    console.error('[auth] Failed to load session user:', (err as Error).message);
+    console.error(
+      '[auth] Failed to load session user:',
+      (err as Error).message,
+    );
     res.status(500).json({ error: 'Unable to verify your session right now.' });
   }
 }

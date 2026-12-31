@@ -68,7 +68,9 @@ export async function upsertGoogleUser(
   input: UpsertGoogleUserInput,
 ): Promise<PublicUser> {
   if (!pool) {
-    throw new Error('Database is not configured. Set DATABASE_URL in backend/.env.');
+    throw new Error(
+      'Database is not configured. Set DATABASE_URL in backend/.env.',
+    );
   }
 
   const query = `

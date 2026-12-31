@@ -34,7 +34,7 @@ const SECTION_COPY: Record<SectionName, string> = {
   authority:
     'Review incoming complaints, assign departments, and update resolution progress.',
   admin:
-    'Maintain CivicPulse, manage portal roles, and monitor overall system health.',
+    'Maintain BETTERBLOCK, manage portal roles, and monitor overall system health.',
 };
 
 function getInitialSectionFromPath(): SectionName {
@@ -67,7 +67,9 @@ function isAllowedSubPath(path: string, section: SectionName): boolean {
 }
 
 function defaultPathForSection(section: SectionName): string {
-  return section === 'citizen' ? '/citizen/overview' : `/${section}`;
+  if (section === 'citizen') return '/citizen/overview';
+  if (section === 'authority') return '/authority/overview';
+  return `/${section}`;
 }
 
 export function App() {
@@ -170,7 +172,8 @@ export function App() {
           const existing = window.location.pathname;
           if (
             isAllowedSubPath(existing, session.section) &&
-            !(session.section === 'citizen' && existing === '/citizen')
+            !(session.section === 'citizen' && existing === '/citizen') &&
+            !(session.section === 'authority' && existing === '/authority')
           ) {
             setCurrentPath(existing);
           } else {
@@ -222,7 +225,7 @@ export function App() {
       window.location.assign(getGoogleLoginUrl(role));
     } catch {
       setAuthError(
-        'Cannot reach the CivicPulse backend right now. Make sure the server is running on port 5000 and try again.',
+        'Cannot reach the BETTERBLOCK backend right now. Make sure the server is running on port 5000 and try again.',
       );
       setButtonLoading(false);
     }
@@ -246,7 +249,14 @@ export function App() {
       return <AdminSection user={user} onLogout={handleLogout} />;
     }
     if (activeSection === 'authority') {
-      return <AuthoritySection user={user} onLogout={handleLogout} />;
+      return (
+        <AuthoritySection
+          user={user}
+          pathname={currentPath}
+          onNavigate={(path) => navigate(path)}
+          onLogout={handleLogout}
+        />
+      );
     }
     return (
       <CitizenSection
@@ -259,7 +269,8 @@ export function App() {
   }
 
   // Show the public landing page on "/" (and any non-/login route) before login.
-  const onLoginRoute = currentPath.replace(/\/+$/, '').toLowerCase() === '/login';
+  const onLoginRoute =
+    currentPath.replace(/\/+$/, '').toLowerCase() === '/login';
   if (!onLoginRoute && !authError) {
     return (
       <LandingPage
@@ -275,7 +286,7 @@ export function App() {
     <main className="split-login">
       <IndiaCivicMap />
 
-      <section className="auth-panel" aria-label="Sign in to CivicPulse">
+      <section className="auth-panel" aria-label="Sign in to BETTERBLOCK">
         <div className="auth-panel__inner">
           <header className="auth-topbar auth-topbar--split">
             <CivicPulseLogo size="lg" />
@@ -283,7 +294,13 @@ export function App() {
               href="/"
               className="btn-link"
               onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                if (
+                  e.metaKey ||
+                  e.ctrlKey ||
+                  e.shiftKey ||
+                  e.altKey ||
+                  e.button !== 0
+                ) {
                   return;
                 }
                 e.preventDefault();
@@ -300,7 +317,7 @@ export function App() {
               Report local civic issues with exact map precision.
             </h1>
 
-            <ul className="auth-pillars" aria-label="How CivicPulse works">
+            <ul className="auth-pillars" aria-label="How BETTERBLOCK works">
               <li className="auth-pillar">
                 <span className="auth-pillar__num">01</span>
                 <span className="auth-pillar__text">
@@ -357,7 +374,10 @@ export function App() {
                 </div>
               )}
 
-              <MagneticButton disabled={buttonLoading} className="auth-magnetic">
+              <MagneticButton
+                disabled={buttonLoading}
+                className="auth-magnetic"
+              >
                 <GoogleSignInButton
                   loading={buttonLoading}
                   onClick={handleGoogleLogin}

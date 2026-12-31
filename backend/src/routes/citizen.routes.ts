@@ -33,8 +33,16 @@ router.use(requireAuth, requireRole('citizen'));
 router.get('/overview', asyncHandler(handleGetCitizenOverview));
 router.get('/categories', asyncHandler(handleGetCategories));
 router.post('/suggest-category', asyncHandler(handleSuggestCategory));
-router.get('/geocode/search', geocodeLimiter, asyncHandler(handleGeocodeSearch));
-router.get('/geocode/reverse', geocodeLimiter, asyncHandler(handleReverseGeocode));
+router.get(
+  '/geocode/search',
+  geocodeLimiter,
+  asyncHandler(handleGeocodeSearch),
+);
+router.get(
+  '/geocode/reverse',
+  geocodeLimiter,
+  asyncHandler(handleReverseGeocode),
+);
 router.get('/complaints', asyncHandler(handleListComplaints));
 router.post(
   '/complaints',

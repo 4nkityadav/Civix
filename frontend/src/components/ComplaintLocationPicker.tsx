@@ -1,10 +1,7 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
-import {
-  reverseGeocodePoint,
-  searchAddressPlaces,
-} from '../services/authApi';
+import { reverseGeocodePoint, searchAddressPlaces } from '../services/authApi';
 import type { GeocodePlace } from '../types/auth';
 
 export interface SelectedLocationValue {
@@ -121,8 +118,7 @@ export function ComplaintLocationPicker({
 
     const map = L.map(el, {
       center: initialCenter,
-      zoom:
-        latestValueRef.current.latitude !== null ? 16 : 13,
+      zoom: latestValueRef.current.latitude !== null ? 16 : 13,
       zoomControl: true,
     });
 
@@ -266,7 +262,9 @@ export function ComplaintLocationPicker({
   const handleSearch = async () => {
     const q = searchText.trim();
     if (q.length < 2) {
-      setSearchNotice('Type at least 2 characters of an area, road, or landmark.');
+      setSearchNotice(
+        'Type at least 2 characters of an area, road, or landmark.',
+      );
       setSearchResults([]);
       return;
     }
@@ -451,7 +449,8 @@ export function ComplaintLocationPicker({
 
         <div className="form-row">
           <label className="form-label" htmlFor="cp-address">
-            Street / Landmark Name {reversing ? '(Looking up address...)' : '(Optional)'}
+            Street / Landmark Name{' '}
+            {reversing ? '(Looking up address...)' : '(Optional)'}
           </label>
           <input
             id="cp-address"

@@ -39,7 +39,9 @@ export function VelocityTilt({
     const dx = e.clientX - startXRef.current;
 
     const tilt = Math.max(-maxTiltDeg, Math.min(maxTiltDeg, vx * 10));
-    setTransform(`translate3d(${dx.toFixed(1)}px, 0, 0) rotate(${tilt.toFixed(2)}deg)`);
+    setTransform(
+      `translate3d(${dx.toFixed(1)}px, 0, 0) rotate(${tilt.toFixed(2)}deg)`,
+    );
 
     lastXRef.current = e.clientX;
     lastTimeRef.current = now;

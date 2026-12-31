@@ -38,10 +38,88 @@ export interface AdminOverview {
   uptimeSeconds: number;
 }
 
+export interface DepartmentInfo {
+  id: string;
+  name: string;
+  shortName: string;
+  authorityGroup: string;
+  description: string;
+  examples: string[];
+  categories: string[];
+  primaryCategory: string;
+}
+
+export interface AuthorityStatusCounts {
+  total: number;
+  submitted: number;
+  under_review: number;
+  assigned: number;
+  in_progress: number;
+  resolved: number;
+  needs_more_info: number;
+  high_priority: number;
+}
+
 export interface AuthorityOverview {
   section: 'authority';
-  message: string;
+  schemaReady: boolean;
   complaintsModuleReady: boolean;
+  assignedDepartment: DepartmentInfo | null;
+  activeDepartment: DepartmentInfo | null;
+  departments: DepartmentInfo[];
+  counts: AuthorityStatusCounts | null;
+  message: string;
+}
+
+export interface AuthorityQueueItem {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  status: string;
+  priority: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  formattedAddress: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AuthorityMapPin {
+  id: string;
+  title: string;
+  category: string;
+  status: string;
+  priority: string | null;
+  latitude: number;
+  longitude: number;
+  formattedAddress: string | null;
+  createdAt: string;
+}
+
+export interface AuthorityComplaintUpdate {
+  id: string;
+  status: string;
+  note: string | null;
+  updatedByName: string | null;
+  createdAt: string;
+}
+
+export interface AuthorityComplaintDetail {
+  complaint: AuthorityQueueItem;
+  updates: AuthorityComplaintUpdate[];
+}
+
+export interface AuthorityListResponse {
+  schemaReady: boolean;
+  assignedDepartment: DepartmentInfo | null;
+  items: AuthorityQueueItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
 }
 
 export interface CitizenStatusCounts {

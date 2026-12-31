@@ -1,12 +1,17 @@
 import type {
   AdminOverview,
   AuthConfigStatus,
+  AuthorityComplaintDetail,
+  AuthorityListResponse,
+  AuthorityMapPin,
   AuthorityOverview,
+  AuthorityQueueItem,
   CategorySuggestion,
   CitizenOverview,
   ComplaintCategory,
   ComplaintSummary,
   CreateComplaintPayload,
+  DepartmentInfo,
   GeocodePlace,
   ListComplaintsResponse,
   NearbyComplaint,
@@ -133,13 +138,151 @@ export async function fetchAdminOverview(): Promise<AdminOverview> {
   return readJsonOrThrow<AdminOverview>(response);
 }
 
-export async function fetchAuthorityOverview(): Promise<AuthorityOverview> {
-  const response = await fetch(`${API_BASE}/api/authority/overview`, {
+export async function fetchAuthorityDepartments(): Promise<
+  DepartmentInfo[]
+> {
+  const response = await fetch(`${API_BASE}/api/authority/departments`, {
     method: 'GET',
     credentials: 'include',
     headers: { Accept: 'application/json' },
   });
+  const data = await readJsonOrThrow<{ departments: DepartmentInfo[] }>(
+    response,
+  );
+  return data.departments;
+}
+
+export async function fetchAuthorityOverview(
+  department?: string,
+): Promise<AuthorityOverview> {
+  const qs = new URLSearchParams();
+  if (department && department !== 'all') qs.set('department', department);
+  const response = await fetch(
+    `${API_BASE}/api/authority/overview${qs.toString() ? `?${qs}` : ''}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    },
+  );
   return readJsonOrThrow<AuthorityOverview>(response);
+}
+
+export async function fetchAuthorityComplaints(params: {
+  status?: string;
+  category?: string;
+  priority?: string;
+  department?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}): Promise<AuthorityListResponse> {
+  const qs = new URLSearchParams();
+  if (params.status && params.status !== 'all') qs.set('status', params.status);
+  if (params.category && params.category !== 'all') {
+    qs.set('category', params.category);
+  }
+  if (params.priority && params.priority !== 'all') {
+    qs.set('priority', params.priority);
+  }
+  if (params.department && params.department !== 'all') {
+    qs.set('department', params.department);
+  }
+  if (params.search && params.search.trim()) {
+    qs.set('search', params.search.trim());
+  }
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+
+  const response = await fetch(
+    `${API_BASE}/api/authority/complaints${qs.toString() ? `?${qs}` : ''}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  return readJsonOrThrow<AuthorityListResponse>(response);
+}
+
+export async function fetchAuthorityMapPins(department?: string): Promise<{
+  schemaReady: boolean;
+  assignedDepartment: DepartmentInfo | null;
+  pins: AuthorityMapPin[];
+}> {
+  const qs = new URLSearchParams();
+  if (department && department !== 'all') qs.set('department', department);
+  const response = await fetch(
+    `${API_BASE}/api/authority/complaints/map${qs.toString() ? `?${qs}` : ''}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  return readJsonOrThrow<{
+    schemaReady: boolean;
+    assignedDepartment: DepartmentInfo | null;
+    pins: AuthorityMapPin[];
+  }>(response);
+}
+
+export async function fetchAuthorityComplaintDetail(
+  id: string,
+): Promise<AuthorityComplaintDetail> {
+  const response = await fetch(
+    `${API_BASE}/api/authority/complaints/${encodeURIComponent(id)}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    },
+  );
+  return readJsonOrThrow<AuthorityComplaintDetail>(response);
+}
+
+export async function updateAuthorityComplaintStatus(
+  id: string,
+  payload: { status: string; note?: string },
+): Promise<AuthorityQueueItem> {
+  const response = await fetch(
+    `${API_BASE}/api/authority/complaints/${encodeURIComponent(id)}/status`,
+    {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+  const data = await readJsonOrThrow<{ complaint: AuthorityQueueItem }>(
+    response,
+  );
+  return data.complaint;
+}
+
+export async function assignAuthorityComplaint(
+  id: string,
+  payload: { priority?: string; departmentId?: string; note?: string },
+): Promise<AuthorityQueueItem> {
+  const response = await fetch(
+    `${API_BASE}/api/authority/complaints/${encodeURIComponent(id)}/assign`,
+    {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+  const data = await readJsonOrThrow<{ complaint: AuthorityQueueItem }>(
+    response,
+  );
+  return data.complaint;
 }
 
 export async function fetchCitizenOverview(): Promise<CitizenOverview> {
@@ -157,7 +300,9 @@ export async function fetchCitizenCategories(): Promise<ComplaintCategory[]> {
     credentials: 'include',
     headers: { Accept: 'application/json' },
   });
-  const data = await readJsonOrThrow<{ categories: ComplaintCategory[] }>(response);
+  const data = await readJsonOrThrow<{ categories: ComplaintCategory[] }>(
+    response,
+  );
   return data.categories;
 }
 
@@ -261,11 +406,14 @@ export async function reverseGeocodePoint(
   lng: number,
 ): Promise<{ formattedAddress: string | null; placeId: string | null }> {
   const qs = new URLSearchParams({ lat: String(lat), lng: String(lng) });
-  const response = await fetch(`${API_BASE}/api/citizen/geocode/reverse?${qs}`, {
-    method: 'GET',
-    credentials: 'include',
-    headers: { Accept: 'application/json' },
-  });
+  const response = await fetch(
+    `${API_BASE}/api/citizen/geocode/reverse?${qs}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    },
+  );
   return readJsonOrThrow<{
     formattedAddress: string | null;
     placeId: string | null;

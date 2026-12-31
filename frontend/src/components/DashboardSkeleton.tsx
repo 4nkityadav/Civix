@@ -4,7 +4,11 @@
  */
 export function DashboardSkeleton() {
   return (
-    <main className="skeleton-page" aria-busy="true" aria-label="Loading your CivicPulse dashboard">
+    <main
+      className="skeleton-page"
+      aria-busy="true"
+      aria-label="Loading your BETTERBLOCK dashboard"
+    >
       <div className="skeleton-nav">
         <div className="skel-block skel-brand" />
         <div className="skel-nav-right">

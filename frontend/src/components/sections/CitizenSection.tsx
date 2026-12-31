@@ -172,7 +172,8 @@ export function CitizenSection({
   const [categorySuggestion, setCategorySuggestion] =
     useState<CategorySuggestion | null>(null);
   const suggestSeqRef = useRef(0);
-  const [location, setLocation] = useState<SelectedLocationValue>(EMPTY_LOCATION);
+  const [location, setLocation] =
+    useState<SelectedLocationValue>(EMPTY_LOCATION);
   const [selectedPhotos, setSelectedPhotos] = useState<
     Array<{ id: string; file: File; previewUrl: string }>
   >([]);
@@ -310,7 +311,9 @@ export function CitizenSection({
   const handleNearbyPlaceLookup = async () => {
     const q = nearbyPlaceQuery.trim();
     if (q.length < 2) {
-      setNearbyGeoMessage('Type at least 2 characters of a street, area, or landmark.');
+      setNearbyGeoMessage(
+        'Type at least 2 characters of a street, area, or landmark.',
+      );
       setNearbyPlaces([]);
       return;
     }
@@ -320,10 +323,14 @@ export function CitizenSection({
       const places = await searchAddressPlaces(q);
       setNearbyPlaces(places);
       if (places.length === 0) {
-        setNearbyGeoMessage('No matching places found. Try a nearby area name.');
+        setNearbyGeoMessage(
+          'No matching places found. Try a nearby area name.',
+        );
       }
     } catch {
-      setNearbyGeoMessage('Place search is unavailable right now. Enter coordinates instead.');
+      setNearbyGeoMessage(
+        'Place search is unavailable right now. Enter coordinates instead.',
+      );
     } finally {
       setNearbyPlaceSearching(false);
     }
@@ -344,7 +351,9 @@ export function CitizenSection({
 
   useEffect(() => {
     return () => {
-      selectedPhotosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      selectedPhotosRef.current.forEach((p) =>
+        URL.revokeObjectURL(p.previewUrl),
+      );
     };
   }, []);
 
@@ -541,8 +550,7 @@ export function CitizenSection({
     profile: {
       kicker: 'Citizen Portal  /  Profile',
       title: 'Your Profile',
-      subtitle:
-        'Your Google account details and notification preferences.',
+      subtitle: 'Your Google account details and notification preferences.',
     },
   };
 
@@ -570,17 +578,13 @@ export function CitizenSection({
         </div>
       )}
 
-      {overview && !overview.schemaReady && activePage !== 'profile' && (
-        <div className="notice-banner" role="status">
-          <strong>Complaint reporting is almost ready:</strong> Saving and
-          viewing complaints will turn on as soon as the site setup is finished.
-        </div>
-      )}
-
       {/* PAGE: /citizen/overview */}
       {activePage === 'overview' && (
         <div className="overview-stack">
-          <section className="formal-section" aria-labelledby="ov-stats-heading">
+          <section
+            className="formal-section"
+            aria-labelledby="ov-stats-heading"
+          >
             <div className="formal-section__head">
               <h2 id="ov-stats-heading" className="formal-section__title">
                 Complaint Status Summary
@@ -633,7 +637,10 @@ export function CitizenSection({
             </div>
           </section>
 
-          <section className="formal-section" aria-labelledby="ov-services-heading">
+          <section
+            className="formal-section"
+            aria-labelledby="ov-services-heading"
+          >
             <div className="formal-section__head">
               <h2 id="ov-services-heading" className="formal-section__title">
                 What You Can Do
@@ -718,13 +725,14 @@ export function CitizenSection({
       {/* SUB-PAGE: /citizen/overview/status-summary */}
       {activePage === 'status-summary' && (
         <div className="overview-stack">
-          <section className="formal-section" aria-label="Full progress summary">
+          <section
+            className="formal-section"
+            aria-label="Full progress summary"
+          >
             <div className="formal-section__head">
               <div className="heading-with-spot">
                 <SummaryChartSvg size={54} />
-                <h2 className="formal-section__title">
-                  Progress Summary
-                </h2>
+                <h2 className="formal-section__title">Progress Summary</h2>
               </div>
               <span className="formal-section__tag">Your Reports</span>
             </div>
@@ -743,7 +751,7 @@ export function CitizenSection({
                 <strong className="stat-card__value">
                   {overview?.counts ? overview.counts.submitted : '—'}
                 </strong>
-                <span className="stat-card__meta">Received by CivicPulse</span>
+                <span className="stat-card__meta">Received by BETTERBLOCK</span>
               </article>
 
               <article className="stat-card">
@@ -767,7 +775,9 @@ export function CitizenSection({
                 <strong className="stat-card__value">
                   {overview?.counts ? overview.counts.in_progress : '—'}
                 </strong>
-                <span className="stat-card__meta">Work is currently underway</span>
+                <span className="stat-card__meta">
+                  Work is currently underway
+                </span>
               </article>
 
               <article className="stat-card">
@@ -802,18 +812,17 @@ export function CitizenSection({
       {/* SUB-PAGE: /citizen/overview/report */}
       {activePage === 'report' && (
         <section className="formal-panel" aria-label="Submit a civic complaint">
-          {formError && (
-            <div className="alert-box" role="alert">
-              {formError}
-            </div>
-          )}
           {submitSuccess && (
             <div className="success-box" role="status">
               {submitSuccess}
             </div>
           )}
 
-          <form className="report-form" onSubmit={handleSubmitComplaint} noValidate>
+          <form
+            className="report-form"
+            onSubmit={handleSubmitComplaint}
+            noValidate
+          >
             <div className="form-section">
               <div className="form-section__head">
                 <span className="form-section__num">1</span>
@@ -917,7 +926,9 @@ export function CitizenSection({
                 />
                 <div className="form-row__meta">
                   {fieldErrors.description ? (
-                    <span className="form-error">{fieldErrors.description}</span>
+                    <span className="form-error">
+                      {fieldErrors.description}
+                    </span>
                   ) : (
                     <span className="form-hint">Minimum 10 characters.</span>
                   )}
@@ -960,7 +971,10 @@ export function CitizenSection({
 
                 {selectedPhotos.length > 0 ? (
                   <>
-                    <div className="photo-preview-grid" aria-label="Selected photos">
+                    <div
+                      className="photo-preview-grid"
+                      aria-label="Selected photos"
+                    >
                       {selectedPhotos.map((photo) => (
                         <div key={photo.id} className="photo-preview-card">
                           <img
@@ -977,7 +991,10 @@ export function CitizenSection({
                           >
                             ×
                           </button>
-                          <span className="photo-preview-name" title={photo.file.name}>
+                          <span
+                            className="photo-preview-name"
+                            title={photo.file.name}
+                          >
                             {photo.file.name}
                           </span>
                         </div>
@@ -1030,12 +1047,20 @@ export function CitizenSection({
                 disabled={submitting}
                 aria-busy={submitting}
               >
-                {submitting && <span className="btn-spinner" aria-hidden="true" />}
+                {submitting && (
+                  <span className="btn-spinner" aria-hidden="true" />
+                )}
                 <span>
                   {submitting ? 'Submitting Complaint...' : 'Submit Complaint'}
                 </span>
               </button>
             </div>
+
+            {formError && (
+              <p className="form-warning" role="alert">
+                {formError}
+              </p>
+            )}
           </form>
         </section>
       )}
@@ -1138,7 +1163,9 @@ export function CitizenSection({
         <section className="formal-panel" aria-label="Nearby public complaints">
           <div className="formal-section__head">
             <h2 className="formal-section__title">Search Nearby</h2>
-            <span className="formal-section__tag">Personal details stay private</span>
+            <span className="formal-section__tag">
+              Personal details stay private
+            </span>
           </div>
 
           <div className="nearby-place-search">
@@ -1185,7 +1212,9 @@ export function CitizenSection({
               </ul>
             )}
 
-            {nearbyGeoMessage && <p className="form-hint">{nearbyGeoMessage}</p>}
+            {nearbyGeoMessage && (
+              <p className="form-hint">{nearbyGeoMessage}</p>
+            )}
           </div>
 
           <form className="nearby-form" onSubmit={handleNearbySearch}>
@@ -1232,7 +1261,9 @@ export function CitizenSection({
               disabled={nearbyLoading}
               aria-busy={nearbyLoading}
             >
-              {nearbyLoading && <span className="btn-spinner" aria-hidden="true" />}
+              {nearbyLoading && (
+                <span className="btn-spinner" aria-hidden="true" />
+              )}
               <span>{nearbyLoading ? 'Searching...' : 'Search'}</span>
             </button>
           </form>
@@ -1265,7 +1296,9 @@ export function CitizenSection({
                 {nearbyItems.map((item) => (
                   <article key={item.id} className="report-card">
                     <div className="report-card__top">
-                      <strong className="report-card__title">{item.title}</strong>
+                      <strong className="report-card__title">
+                        {item.title}
+                      </strong>
                       <span className="status-badge">
                         {item.distanceMeters} m away
                       </span>
@@ -1273,7 +1306,9 @@ export function CitizenSection({
                     <div className="report-card__meta">
                       <span>{categoryLabel(item.category)}</span>
                       <span>{formatStatusLabel(item.status)}</span>
-                      {item.formattedAddress && <span>{item.formattedAddress}</span>}
+                      {item.formattedAddress && (
+                        <span>{item.formattedAddress}</span>
+                      )}
                     </div>
                   </article>
                 ))}
@@ -1328,7 +1363,9 @@ export function CitizenSection({
               </div>
               <div className="profile-dl__row">
                 <dt>Email Status</dt>
-                <dd>{user.emailVerified ? 'Verified with Google' : 'Not verified'}</dd>
+                <dd>
+                  {user.emailVerified ? 'Verified with Google' : 'Not verified'}
+                </dd>
               </div>
               <div className="profile-dl__row">
                 <dt>Account Type</dt>

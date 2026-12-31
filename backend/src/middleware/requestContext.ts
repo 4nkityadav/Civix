@@ -11,15 +11,12 @@ export function requestContext(
 ): void {
   const incomingId = req.header('X-Request-Id');
   const requestId =
-    incomingId && incomingId.length <= 64
-      ? incomingId
-      : crypto.randomUUID();
+    incomingId && incomingId.length <= 64 ? incomingId : crypto.randomUUID();
   res.setHeader('X-Request-Id', requestId);
 
   const startedAt = process.hrtime.bigint();
   res.on('finish', () => {
-    const durationMs =
-      Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+    const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
     console.log(
       `[http] ${requestId.slice(0, 8)} ${req.method} ${req.originalUrl} ${res.statusCode} ${durationMs.toFixed(1)}ms`,
     );

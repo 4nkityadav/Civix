@@ -77,7 +77,12 @@ export async function listCitizenComplaints(
     return {
       schemaReady: false,
       items: [],
-      pagination: { page: query.page, limit: query.limit, total: 0, totalPages: 0 },
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total: 0,
+        totalPages: 0,
+      },
     };
   }
 

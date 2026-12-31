@@ -219,7 +219,12 @@ export function IndiaCivicMap() {
         >
           <defs>
             {/* Soft radial cursor spotlight mask */}
-            <radialGradient id="cp-map-spotlight-grad" cx="50%" cy="50%" r="50%">
+            <radialGradient
+              id="cp-map-spotlight-grad"
+              cx="50%"
+              cy="50%"
+              r="50%"
+            >
               <stop offset="0%" stopColor="#FFFFFF" stopOpacity="1" />
               <stop offset="48%" stopColor="#FFFFFF" stopOpacity="0.72" />
               <stop offset="78%" stopColor="#FFFFFF" stopOpacity="0.24" />
@@ -227,7 +232,13 @@ export function IndiaCivicMap() {
             </radialGradient>
 
             <mask id="cp-map-light-mask">
-              <rect x="0" y="0" width={VIEWBOX_W} height={VIEWBOX_H} fill="#000" />
+              <rect
+                x="0"
+                y="0"
+                width={VIEWBOX_W}
+                height={VIEWBOX_H}
+                fill="#000"
+              />
               <circle
                 ref={maskCircleRef}
                 cx="186"
@@ -245,7 +256,13 @@ export function IndiaCivicMap() {
               height="12"
               patternUnits="userSpaceOnUse"
             >
-              <circle cx="2" cy="2" r="1.05" fill="#1B4B82" fillOpacity="0.28" />
+              <circle
+                cx="2"
+                cy="2"
+                r="1.05"
+                fill="#1B4B82"
+                fillOpacity="0.28"
+              />
             </pattern>
           </defs>
 
@@ -340,9 +357,13 @@ export function IndiaCivicMap() {
       <div className="map-panel__footer">
         <div className="map-caption">
           <span className="map-caption__dot" aria-hidden="true" />
-          <span>{activeState ? activeState : 'Move cursor to light up India'}</span>
+          <span>
+            {activeState ? activeState : 'Move cursor to light up India'}
+          </span>
         </div>
-        <span className="map-caption__meta">Initial pilot · Ludhiana, Punjab</span>
+        <span className="map-caption__meta">
+          Initial pilot · Ludhiana, Punjab
+        </span>
       </div>
     </section>
   );

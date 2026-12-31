@@ -3,7 +3,7 @@ interface CivicPulseLogoProps {
 }
 
 /**
- * CivicPulse civic emblem in official public-service navy & subtle saffron:
+ * BETTERBLOCK civic emblem in official public-service navy & subtle saffron:
  * open white "C" roundabout ring, street crosslines, and amber survey diamond.
  */
 export function CivicPulseLogo({ size = 'md' }: CivicPulseLogoProps) {
@@ -67,7 +67,7 @@ export function CivicPulseLogo({ size = 'md' }: CivicPulseLogoProps) {
         />
       </svg>
       <span className="cp-logo__text">
-        Civic<span className="cp-logo__accent">Pulse</span>
+        BETTER<span className="cp-logo__accent">BLOCK</span>
       </span>
     </div>
   );

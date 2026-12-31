@@ -41,7 +41,8 @@ const databaseConfigured = !isPlaceholder(databaseUrl);
 
 if (isProduction) {
   const missing: string[] = [];
-  if (!googleConfigured) missing.push('GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET');
+  if (!googleConfigured)
+    missing.push('GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET');
   if (!databaseConfigured) missing.push('DATABASE_URL');
   if (!sessionSecretConfigured) missing.push('SESSION_SECRET');
   if (missing.length > 0) {
